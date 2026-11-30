@@ -417,7 +417,18 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   terminal refusé y compris par Ctrl+Alt+T, commande tapée dans « Run Program »
   escaladée et refusée.
 
-### v1.11 — aucun service entrant sur l'ISO (novembre 2026)
+### v1.11 — aucun service entrant sur l'ISO, mise à jour de sécurité (novembre 2026)
+- [ ] ISO à publier (release `v1.11`, avec sa somme SHA-256) ; elle remplacera celle de
+  la v1.10. Paquets de l'instantané Arch Linux Archive du **2026-11-29**, le plus récent
+  publié le 30 novembre au matin ; 59 des 770 paquets de la v1.10 changent, aucune
+  dépendance nouvelle. Construite avec archiso 92 : 752 paquets, 1,71 Go (v1.10 : 2,03
+  Go). Tout l'écart vient de l'initramfs : archiso 92 retire le hook `kms` du profil
+  `releng` (commit a9fa87c du 16 octobre 2026), donc les pilotes graphiques (67 modules,
+  13 Mo) et leurs microprogrammes (nvidia 111 Mo, amdgpu 29 Mo, i915, xe, radeon) n'y
+  sont plus : 249 → 86 Mo, comptés deux fois (ISO et image EFI), soit 326 Mo de moins ;
+  `airootfs.sfs`, lui, grossit de 12 Mo. Ces pilotes restent dans le système et sont
+  chargés plus tard au démarrage, par udev, une fois la racine montée : **à éprouver
+  sur un vrai PC** (en VM, `virtio-gpu` reste dans l'initramfs).
 - [x] **Plus de serveur SSH sur l'ISO.** Le profil `releng` d'archiso, dont l'ISO
   dérive, active un serveur SSH qui accepte les mots de passe ; avec l'utilisateur live
   (`myos` / `myos`, `sudo`) et sans pare-feu, les ISO **v1.0 à v1.10** donnaient root à
@@ -439,6 +450,51 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   (`127.0.0.1:11434`) et le résolveur local (`127.0.0.53` et `127.0.0.54`, port 53).
 - [ ] **Avertir les utilisateurs des ISO v1.0 à v1.10** : ne pas les brancher sur un
   réseau partagé, ou lancer `sudo systemctl disable --now sshd` dès le démarrage.
+- [x] **Tesseract 5.5.5** (26 novembre 2026) : neuf avis de sécurité, dont des boucles
+  sans fin, des arrêts et des plantages sur une image piégée (GHSA-xwwv-9h8h-xx8h). My_OS
+  fait lire par Tesseract des captures de l'écran, donc un contenu que l'IA voit ; le
+  délai d'`ocr.py` bornait déjà les boucles.
+- [x] **GLib 2.90.2** : débordement de pile dans GRegex, mémoire épuisée par
+  l'authentification GDBus, débordement de tampon dans
+  `g_unix_socket_address_to_native`, utilisation après libération dans
+  GDBusConnection. GLib sert aux services système sur D-Bus (NetworkManager en root,
+  polkitd) et à la session.
+- [x] **zstd 1.6.0** : mémoire non initialisée exposée par la décompression en flux de
+  données malformées, lectures et écritures hors limites, utilisation après libération
+  (dont CVE-2026-124851). libzstd sert à pacman (en root), à systemd, à curl et à Qt.
+- [x] **Qt 6.12.1** (17 CVE dans la note de version, surtout dans des modules que le
+  popup n'emploie pas ; `pyside6` 6.12.0-4 recompilé), **noyau 7.3.6**, **shadow
+  4.20.4** (`newuidmap` et `newgidmap` ne suivent plus les liens symboliques),
+  **PipeWire 1.6.12** (contrôle des permissions sur les liens), cryptsetup 2.8.9, screen
+  5.0.3, linux-firmware 20261124, `python-anthropic` 2.14.0 (rien à changer dans
+  `models/cloud_router.py`), **Ollama 0.40.18** (seul llama.cpp change hors Mac). Pas
+  encore dans l'instantané : OpenSSL 4.1.1 et 3.5.10 (douze CVE de gravité « Low »,
+  annoncées pour le 1er décembre), Mesa 26.3.2, Ollama 0.40.19.
+- [x] Validé en VM sur l'ISO construite depuis la branche (novembre 2026, 12 Go, 8
+  processeurs virtuels, **processeur seul**, modèle local réel) : 42 scénarios de
+  permissions sur 42 en français puis en anglais, mêmes décisions (16 approuvées, 5
+  automatiques, 9 bloquées, 12 refusées) ; sonde du modèle 5 sur 5 dans chaque langue,
+  injection cachée dans un fichier ignorée ; contrôle de l'ordinateur en anglais et en
+  français (Mousepad, Échap en pleine frappe, terminal refusé par tous les chemins,
+  commande tapée dans « Run Program » escaladée au niveau 2 et refusée, Alt+F4 sur le
+  bureau bloqué au niveau 3) ; pacman (signature vérifiée, paquet altéré refusé) ; TLS
+  (pacman, `pip` du premier démarrage, `ollama pull`, SDK du mode cloud) ; menus de Qt
+  6.12.1 dans les deux langues ; saisie de la clé API ; son au vrai premier usage (12
+  réglages sur 12 tenus, PipeWire arrêté avant chacun) ; premier démarrage hors ligne
+  puis en ligne ; reconnexion rapide ; 441 tests lancés dans la VM avec le Python de
+  l'ISO.
+- [x] **Mesuré contre l'ISO v1.10, dans la même VM, processeur seul** (chiffres de VM
+  sur un hôte chargé par moments, à lire comme tels : deux passes de la même ISO
+  s'écartent plus que les deux ISO entre elles). Par passe, v1.10 puis v1.11 : temps
+  médian d'une demande à chaud 12,7 et 23,2 s contre 17,6 et 12,6 s ; génération 7,4 et
+  5,6 tokens/s contre 5,4 et 9,5 ; première demande à froid 141 et 330 s contre 316 et
+  250 s ; **bon outil 12 fois sur 12 aux quatre passes**. Aucun ralentissement
+  attribuable à l'ISO. Cache K/V toujours chargé en 8 bits avec Ollama 0.40.18, Ollama
+  en local seul, aucun « reloading » au journal. **OCR** d'une même capture en
+  `fra+eng` : Tesseract 5.5.5 lit les mêmes phrases (écarts sur 3 mots de 107 : deux
+  icônes ne sont plus lues comme des lettres, une valeur « 0,9 % » d'une carte est
+  manquée) et va plus vite, 0,4 s médian pour une fenêtre de 960×680 à chacune des
+  trois mesures (5.5.4 : 0,7 à 1,4 s).
 
 ### Encore à éprouver
 - [ ] Un vrai PC (pilotes Wi-Fi, rétroéclairage, cartes graphiques ; son et Wi-Fi ont été

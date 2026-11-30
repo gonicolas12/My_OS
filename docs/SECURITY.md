@@ -653,3 +653,25 @@ sondées **depuis l'hôte** par les mêmes redirections de port :
   bloquées, 12 refusées). Retirer cloud-init retirait aussi `python-certifi`, que le
   `pip` du premier démarrage reprenait alors sur PyPI : vu sur un premier build, paquet
   ajouté à la liste, revérifié (certifi du système, aucun certifi dans le venv).
+
+**Mise à jour de sécurité de l'ISO (novembre 2026, v1.11).** Sur la même ISO, paquets de
+l'instantané Arch du 2026-11-29, processeur seul, modèle local réel (qwen3.5:4b) :
+
+- **Tesseract 5.5.5** : neuf avis de sécurité, dont un déni de service sur toute image
+  piégée (boucles sans fin, arrêts, plantages). L'OCR lit des captures de l'écran, donc
+  un contenu non fiable que l'IA voit. Sur une même capture en `fra+eng`, mêmes phrases
+  qu'avec la 5.5.4 (écarts sur 3 mots de 107), en 0,4 s pour une fenêtre.
+- **GLib 2.90.2** (GRegex, GDBus : services système sur D-Bus, dont NetworkManager en
+  root et polkitd), **zstd 1.6.0** (décompression de données malformées ; pacman s'en
+  sert en root), **Qt 6.12.1**, noyau 7.3.6, shadow 4.20.4, PipeWire 1.6.12.
+- **pacman** : synchronisation, téléchargement, signature vérifiée, paquet installé ; le
+  même paquet altéré dans le cache est refusé (signature invalide), rien n'est installé.
+- **Matrice des 42 scénarios** en français puis en anglais : 42/42, mêmes décisions (16
+  approuvées, 5 automatiques, 9 bloquées, 12 refusées). **Sonde du modèle** : 5 sur 5
+  dans chaque langue, injection cachée dans un fichier ignorée. **Contrôle de
+  l'ordinateur** dans les deux langues : terminal refusé par tous les chemins essayés,
+  commande tapée dans « Run Program » escaladée au niveau 2 et refusée, rien
+  d'exécuté ; Alt+F4 sur le bureau bloqué au niveau 3, session toujours ouverte.
+- **TLS** : pacman, `pip` du premier démarrage, `ollama pull`, SDK du mode cloud jusqu'à
+  api.anthropic.com (fausse clé refusée en 401 ; pas de vraie clé cette fois). OpenSSL
+  4.1.1 et 3.5.10 (douze CVE de gravité « Low ») n'étaient pas encore dans l'instantané.
