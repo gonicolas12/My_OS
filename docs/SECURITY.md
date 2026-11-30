@@ -673,5 +673,12 @@ l'instantané Arch du 2026-11-29, processeur seul, modèle local réel (qwen3.5:
   commande tapée dans « Run Program » escaladée au niveau 2 et refusée, rien
   d'exécuté ; Alt+F4 sur le bureau bloqué au niveau 3, session toujours ouverte.
 - **TLS** : pacman, `pip` du premier démarrage, `ollama pull`, SDK du mode cloud jusqu'à
-  api.anthropic.com (fausse clé refusée en 401 ; pas de vraie clé cette fois). OpenSSL
-  4.1.1 et 3.5.10 (douze CVE de gravité « Low ») n'étaient pas encore dans l'instantané.
+  api.anthropic.com (fausse clé refusée en 401). OpenSSL 4.1.1 et 3.5.10 (douze CVE de
+  gravité « Low ») n'étaient pas encore dans l'instantané.
+- **ISO de la release** (même instantané, mêmes 752 paquets) : `verify_iso_services.sh`
+  relancé sur son système de fichiers extrait (les sept unités `masked`), sonde depuis
+  l'hôte refaite (aucune bannière SSH en 43 sondes, connexions rejetées, ni LLMNR ni
+  mDNS). **Mode cloud avec une vraie clé** (SDK 2.14, Claude Sonnet 5.5), saisie par
+  l'utilisateur dans une invite masquée, passée au trousseau de la session sans être
+  affichée ni écrite, effacée à la fin : liste des processus sans confirmation (niveau
+  0), écriture d'un fichier confirmée au niveau 1, comme en local ; aucune erreur.
