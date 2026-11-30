@@ -22,7 +22,7 @@ My_OS is the follow-up to [My_AI](https://github.com/gonicolas12/My_AI): from an
 *application* that talks to the PC to a *system* in which the AI is resident and deeply
 integrated.
 
-> **Project status: v1.10 released ([download](https://github.com/gonicolas12/My_OS/releases/tag/v1.10)), validated in a VM. New: safer computer control — stopping it (Esc or ■) now also cuts the typing already in progress, Alt+F4 on the desktop no longer opens Xfce's log-out window, and My_OS never asks a confirmation hidden under a menu. It keeps everything from v1.9: the ISO's security update of November 23 (same packages), a first boot that copes without network, a cheaper cloud mode (prompt caching) with Claude Sonnet 5.5, Qt's standard menus in My_OS's language, English and French (🌐 button), and computer control — the local model sees the screen and acts with the mouse and keyboard, with glowing edges and a stop bar (X11 session).** The five milestones (foundation →
+> **Project status: v1.11 released ([download](https://github.com/gonicolas12/My_OS/releases/tag/v1.11)), validated in a VM. New: a security release of the ISO — it no longer listens to anything on the network. The ISOs v1.0 to v1.10 ran an SSH server inherited from Arch's installation medium: with the live password, anyone on the same local network could become root, so use v1.11. Its packages are those of November 29 (Tesseract, GLib, zstd, Qt and the Linux kernel up to date). It keeps everything from v1.10: stopping computer control (Esc or ■) also cuts the typing already in progress, a first boot that copes without network, a cheaper cloud mode (prompt caching) with Claude Sonnet 5.5, Qt's standard menus in My_OS's language, English and French (🌐 button), and computer control — the local model sees the screen and acts with the mouse and keyboard, with glowing edges and a stop bar (X11 session).** The five milestones (foundation →
 > files/permissions → system control → cloud router → packaging) are complete, and the
 > ISO was tested end to end in a VM (BIOS and UEFI) in October 2026: permissions,
 > confirmations, polkit elevation, settings, local model, computer control, both
@@ -197,7 +197,7 @@ Two ways. Full details in **[docs/INSTALLATION.md](docs/INSTALLATION.md)** (in F
 ### a) With the live ISO (easiest)
 
 A bootable ISO (Arch base + Xfce/X11) ships My_OS ready to use:
-**[download the v1.10 ISO](https://github.com/gonicolas12/My_OS/releases/tag/v1.10)**
+**[download the v1.11 ISO](https://github.com/gonicolas12/My_OS/releases/tag/v1.11)**
 (with its `.sha256` file). To build it yourself, the
 [archiso](https://wiki.archlinux.org/title/Archiso) profile and the build script are in
 [`packaging/`](packaging/) (`./packaging/build_iso.sh` on an Arch host, no root needed
@@ -418,6 +418,12 @@ goes through the single choke point `permissions/policy_engine.py`.
   menu or that window holds the keyboard, xkill and KDE's no-confirmation session
   shortcuts blocked, screen locking confirmed; cloud mode tested with a real key; same
   packages as v1.9; validated in a VM in both languages.
+- [x] **v1.11 released**: [GitHub release](https://github.com/gonicolas12/My_OS/releases/tag/v1.11),
+  security release of the ISO: no incoming service any more (the ISOs v1.0 to v1.10
+  ran an SSH server inherited from Arch's installation medium; with the live password,
+  the local network could become root), a build that checks the image it produced, and
+  the packages of the Arch snapshot of November 29 (Tesseract 5.5.5, GLib 2.90.2, zstd
+  1.6.0, Qt 6.12.1, Linux 7.3.6, Ollama 0.40.18); validated in a VM in both languages.
 
 **Still to prove:** real hardware (Wi-Fi drivers, backlight, graphics cards) — feedback
 welcome in the [issues](https://github.com/gonicolas12/My_OS/issues).
