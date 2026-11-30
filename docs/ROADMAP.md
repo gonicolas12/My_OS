@@ -418,8 +418,9 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   escaladée et refusée.
 
 ### v1.11 — aucun service entrant sur l'ISO, mise à jour de sécurité (novembre 2026)
-- [ ] ISO à publier (release `v1.11`, avec sa somme SHA-256) ; elle remplacera celle de
-  la v1.10. Paquets de l'instantané Arch Linux Archive du **2026-11-29**, le plus récent
+- [x] ISO publiée : [release `v1.11`](https://github.com/gonicolas12/My_OS/releases/tag/v1.11),
+  avec sa somme SHA-256 ; elle remplace celle de la v1.10 et toutes les précédentes.
+  Paquets de l'instantané Arch Linux Archive du **2026-11-29**, le plus récent
   publié le 30 novembre au matin ; 59 des 770 paquets de la v1.10 changent, aucune
   dépendance nouvelle. Construite avec archiso 92 : 752 paquets, 1,71 Go (v1.10 : 2,03
   Go). Tout l'écart vient de l'initramfs : archiso 92 retire le hook `kms` du profil
@@ -448,8 +449,23 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   v1.10 : port 22 fermé (aucune bannière en 42 sondes sur 4 minutes, `myos` / `myos`
   refusé), plus de réponse LLMNR ; sur la console, seules écoutes : Ollama
   (`127.0.0.1:11434`) et le résolveur local (`127.0.0.53` et `127.0.0.54`, port 53).
-- [ ] **Avertir les utilisateurs des ISO v1.0 à v1.10** : ne pas les brancher sur un
-  réseau partagé, ou lancer `sudo systemctl disable --now sshd` dès le démarrage.
+- [x] **Utilisateurs des ISO v1.0 à v1.10 avertis** (30 novembre 2026) : un
+  avertissement en tête des notes de chacune de ces onze releases, en anglais et en
+  français, et une section « Security » dans les notes de la v1.11. Il dit de ne pas les
+  brancher sur un réseau partagé, ou de lancer `sudo systemctl disable --now sshd` dès
+  le démarrage, et de révoquer une clé API saisie sur un réseau exposé.
+- [x] **ISO de la release contrôlée** (construite sur le même instantané que l'ISO
+  validée) : liste de paquets identique (752, même empreinte), `verify_iso_services.sh`
+  conforme sur le système de fichiers extrait de l'ISO, sonde depuis l'hôte (aucune
+  bannière SSH en 43 sondes sur 4 minutes, `myos` / `myos` et root rejetés, ni LLMNR ni
+  mDNS), démarrage avec une carte graphique dont le pilote n'est plus dans l'initramfs
+  (`bochs`, chargé à 8 s, bureau en 1920×1080).
+- [x] **Mode cloud avec une vraie clé**, sur l'ISO de la release (SDK `python-anthropic`
+  2.14, Claude Sonnet 5.5, 30 novembre 2026), clé saisie par l'utilisateur et retirée du
+  trousseau à la fin : deux demandes par le popup (processus, puis écriture d'un fichier
+  confirmée au niveau 1), quatre appels, aucune erreur ni avertissement de dépréciation,
+  aucun bloc de réflexion écarté, cache de prompt lu dès le deuxième appel, 2,0 centimes
+  (dont 1,4 pour l'écriture du cache au premier appel).
 - [x] **Tesseract 5.5.5** (26 novembre 2026) : neuf avis de sécurité, dont des boucles
   sans fin, des arrêts et des plantages sur une image piégée (GHSA-xwwv-9h8h-xx8h). My_OS
   fait lire par Tesseract des captures de l'écran, donc un contenu que l'IA voit ; le
