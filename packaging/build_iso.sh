@@ -29,6 +29,8 @@ RELENG="/usr/share/archiso/configs/releng"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 OVERLAY="$SCRIPT_DIR/archiso"
+# Contrôle « aucun service entrant » (profil avant le build, puis image construite).
+VERIFY="$SCRIPT_DIR/verify_iso_services.sh"
 OUTDIR="$SCRIPT_DIR/out"
 # Parent du répertoire de travail temporaire. /var/tmp est sur disque (contrairement
 # à /tmp, souvent un tmpfs en RAM trop petit pour une ISO desktop → 'No space left').
@@ -87,6 +89,9 @@ if [ "$ROOTLESS" -eq 1 ]; then
 fi
 [ -d "$RELENG" ] || die "profil releng introuvable dans $RELENG — installez 'archiso'"
 [ -f "$OVERLAY/profiledef.sh" ] || die "overlay introuvable : $OVERLAY/profiledef.sh"
+[ -f "$VERIFY" ] || die "script de contrôle introuvable : $VERIFY"
+# Le contrôle de l'image construite interroge systemd (systemctl --root).
+command -v systemctl >/dev/null 2>&1 || die "systemctl introuvable — le contrôle de l'image en a besoin"
 command -v curl >/dev/null 2>&1 || die "curl introuvable — installez 'curl'"
 
 # Instantané de l'Arch Linux Archive : la veille par défaut (celui du jour peut
@@ -144,12 +149,20 @@ if grep -rqE "Arch Linux (install|live) medium|install Arch Linux" \
     die "menus de démarrage : libellés Arch Linux non remplacés (releng a changé ?)"
 fi
 
-echo ">> Fusion de la liste de paquets (releng + ajouts My_OS)"
+echo ">> Fusion de la liste de paquets (releng + ajouts My_OS, sans cloud-init)"
 merged="$WORK/packages.x86_64"
 # Union triée, commentaires et lignes vides retirés (mkarchiso les ignore).
+# cloud-init (releng) est RETIRÉ : il configure le système, root compris, depuis le
+# premier disque étiqueté CIDATA présent au démarrage ; My_OS n'en a aucun usage.
+# openssh reste : gcr (donc gnome-keyring) en dépend, et le client ssh sert ; c'est
+# son SERVEUR qui est coupé plus bas (« Aucun service entrant »).
 grep -vhE '^[[:space:]]*(#|$)' \
-    "$PROFILE/packages.x86_64" "$OVERLAY/packages.x86_64" | sort -u > "$merged"
+    "$PROFILE/packages.x86_64" "$OVERLAY/packages.x86_64" \
+    | sort -u | grep -vxF 'cloud-init' > "$merged"
 mv "$merged" "$PROFILE/packages.x86_64"
+if grep -qxF 'cloud-init' "$PROFILE/packages.x86_64"; then
+    die "liste de paquets : cloud-init n'a pas été retiré"
+fi
 
 echo ">> Paquets figés sur l'instantané Arch Linux Archive du $SNAPSHOT"
 # Build (pacman.conf du profil, lu par mkarchiso) ET système live (miroir installé
@@ -170,6 +183,20 @@ echo ">> Espace d'écriture live (cowspace) : 50 % de la RAM"
 # chargement du modèle. Paramètre ajouté à toutes les entrées de boot de releng.
 grep -rlZ 'archisobasedir=' "$PROFILE/syslinux" "$PROFILE/efiboot" "$PROFILE/grub" 2>/dev/null \
     | xargs -0 -r sed -i '/archisobasedir=/ s/$/ cow_spacesize=50%/'
+
+echo ">> Aucun accès SSH automatique (systemd.ssh_auto=no sur chaque entrée de démarrage)"
+# Dès que le binaire sshd existe, systemd-ssh-generator ouvre de lui-même un accès
+# SSH sur une socket Unix locale et, dans une VM, sur AF_VSOCK (port 22, joignable
+# par l'hyperviseur). systemd.ssh_auto=no les coupe (man systemd-ssh-generator,
+# systemd ≥ 256) ; ces sockets sont en plus masquées plus bas, pour le cas où
+# quelqu'un démarre avec une autre ligne de commande.
+boot_dirs=("$PROFILE/syslinux" "$PROFILE/efiboot" "$PROFILE/grub")
+grep -rlZ 'archisobasedir=' "${boot_dirs[@]}" 2>/dev/null \
+    | xargs -0 -r sed -i '/archisobasedir=/ s/$/ systemd.ssh_auto=no/'
+if ! grep -rq 'archisobasedir=' "${boot_dirs[@]}" \
+    || grep -rh 'archisobasedir=' "${boot_dirs[@]}" | grep -qv 'systemd\.ssh_auto=no'; then
+    die "entrées de démarrage : systemd.ssh_auto=no n'a pas pu être posé partout (releng a changé ?)"
+fi
 
 echo ">> Copie des sources de My_OS → airootfs/opt/my_os"
 dest="$PROFILE/airootfs/opt/my_os"
@@ -215,9 +242,49 @@ for unit in myos-prepare.service myos-pacman-sync.service; do
     ln -sf "/etc/systemd/system/$unit" "$sysdir/multi-user.target.wants/$unit"
 done
 
+echo ">> Aucun service entrant (serveur SSH, cloud-init, LLMNR et mDNS de releng retirés)"
+# releng est un support d'installation à distance : il active un serveur SSH qui
+# accepte les mots de passe, root compris (sshd_config.d/10-archiso.conf). Avec
+# l'utilisateur live de My_OS (mot de passe documenté, sudo) et sans pare-feu, cela
+# donnait root à tout le réseau local une minute après l'allumage (ISO v1.0 à v1.10 ;
+# docs/SECURITY.md §5). Le serveur est MASQUÉ, comme networkd (un simple retrait du
+# lien ne résiste pas aux presets systemd), avec les sockets de systemd-ssh-generator
+# et les unités de cloud-init. La liste des unités masquées est celle que
+# verify_iso_services.sh contrôle : la garder identique des deux côtés.
+rm -f "$sysdir/multi-user.target.wants/sshd.service" \
+    "$PROFILE/airootfs/etc/ssh/sshd_config.d/10-archiso.conf"
+rm -rf "$sysdir/cloud-init.target.wants"
+for unit in sshd.service sshd.socket \
+    sshd-unix-local.socket sshd-vsock.socket sshd-unix-export.socket \
+    cloud-init-local.service cloud-init-main.service cloud-init-network.service \
+    cloud-config.service cloud-final.service cloud-init.target; do
+    ln -sf /dev/null "$sysdir/$unit"
+done
+# systemd-resolved reste le résolveur du live (NetworkManager y dépose le DNS), mais
+# sans répondeur LLMNR ni mDNS : releng pose « MulticastDNS=yes », et LLMNR est actif
+# par défaut. L'overlay apporte resolved.conf.d/90-myos.conf (les deux à « no »).
+rm -f "$PROFILE/airootfs/etc/systemd/resolved.conf.d/archiso.conf"
+# choose-mirror (paramètre « mirror= » du noyau) remplacerait le miroir figé de l'ISO.
+rm -f "$sysdir/multi-user.target.wants/choose-mirror.service"
+# Contrôle du profil avant le long build ; l'image construite est contrôlée à la fin.
+bash "$VERIFY" "$PROFILE/airootfs" \
+    || die "profil : un service entrant de releng est encore activé (cf. les écarts ci-dessus)"
+
 echo ">> Construction de l'ISO (mkarchiso) — cela peut être long"
-mkdir -p "$OUTDIR"
-mkarchiso -v -w "$WORK/build" -o "$OUTDIR" "$PROFILE"
+# L'ISO sort d'abord dans le répertoire de travail : elle n'arrive dans $OUTDIR
+# qu'une fois l'image contrôlée (une ISO non conforme ne doit pas pouvoir servir).
+mkdir -p "$OUTDIR" "$WORK/out"
+mkarchiso -v -w "$WORK/build" -o "$WORK/out" "$PROFILE"
+
+echo ">> Contrôle de l'image construite : aucun service entrant"
+# Sur l'image, pas seulement sur le profil : l'installation des paquets (presets
+# systemd, scripts d'installation) peut réactiver une unité, comme networkd.
+image_root="$WORK/build/x86_64/airootfs"
+[ -d "$image_root/etc/systemd/system" ] \
+    || die "image construite introuvable dans $image_root (mkarchiso a changé ?) : ISO non contrôlée, non livrée"
+bash "$VERIFY" --image "$image_root" \
+    || die "image construite : un service entrant est activé (cf. les écarts ci-dessus) ; ISO non livrée"
+mv -- "$WORK/out"/* "$OUTDIR"/
 
 echo ">> Terminé (paquets : instantané $SNAPSHOT). ISO disponible dans : $OUTDIR"
 ls -1sh "$OUTDIR"/*.iso 2>/dev/null || true

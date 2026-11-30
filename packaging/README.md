@@ -36,6 +36,7 @@ Mot de passe par défaut de l'utilisateur live : **`myos`** (défini par
 ```
 packaging/
 ├── build_iso.sh              # dérive releng + overlay + active les services + mkarchiso
+├── verify_iso_services.sh    # contrôle « aucun service entrant » (profil, puis image construite)
 ├── README.md                 # ce fichier
 └── archiso/
     ├── profiledef.sh         # métadonnées ISO + permissions des fichiers My_OS
@@ -48,6 +49,7 @@ packaging/
         ├── etc/systemd/system/myos-prepare.service   # crée l'utilisateur au 1er boot
         ├── etc/systemd/system/myos-pacman-sync.service  # resynchronise les bases pacman
         ├── etc/systemd/system/ollama.service.d/10-myos.conf  # Ollama : contexte du modèle en 8 bits
+        ├── etc/systemd/resolved.conf.d/90-myos.conf  # ni LLMNR ni mDNS sur le réseau local
         ├── etc/skel/.xprofile                        # init session : firstrun + redémarre myosd
         ├── etc/skel/.config/autostart/…              # autostart du popup résident
         ├── etc/skel/.config/systemd/user/myosd.service  # service UTILISATEUR (ISO)
@@ -67,6 +69,38 @@ LightDM, `NetworkManager`, `ollama`, `myos-prepare`, `myos-pacman-sync`). Ces
 symlinks ne sont pas versionnés (ils seraient peu fiables depuis Windows et
 « pendants » tant que les paquets ne sont pas installés) : ils sont posés au build,
 sur l'hôte Arch.
+
+**Services de `releng` retirés : aucun service entrant.** `releng` est le support
+d'installation d'Arch : il sert à installer une machine à distance, et active pour cela
+des services dont un bureau live n'a pas l'usage. Jusqu'à la v1.10, l'ISO les gardait,
+serveur SSH compris (cf. [SECURITY.md](../docs/SECURITY.md) §5.2). `build_iso.sh` les
+retire depuis la v1.11 :
+
+| Hérité de `releng` | Ce que fait `build_iso.sh` | Pourquoi |
+|---|---|---|
+| `sshd.service` activé, `sshd_config.d/10-archiso.conf` (mots de passe et root acceptés) | lien retiré, `sshd.service` et `sshd.socket` **masqués**, fichier supprimé | avec l'utilisateur live (mot de passe documenté, `sudo`), le serveur donnait root au réseau local |
+| sockets de `systemd-ssh-generator` (Unix locale, AF_VSOCK dans une VM) | `systemd.ssh_auto=no` sur chaque entrée de démarrage, sockets **masquées** | systemd les ouvre seul dès que le binaire `sshd` existe |
+| cloud-init (paquet et unités) | paquet retiré de la liste, unités **masquées** | il configure le système, root compris, depuis tout disque étiqueté `CIDATA` |
+| `resolved.conf.d/archiso.conf` (`MulticastDNS=yes`), LLMNR par défaut | fichier supprimé, `90-myos.conf` : `LLMNR=no`, `MulticastDNS=no` | pas de répondeur de noms sur le réseau local |
+| `choose-mirror.service` | lien retiré | il remplacerait le miroir figé de l'ISO |
+| `systemd-networkd`, `iwd` | liens retirés, networkd masqué | réseau par NetworkManager seul |
+
+Le paquet `openssh` reste dans l'image : `gcr` (donc gnome-keyring, qui garde la clé
+API) en dépend, et le client `ssh` sert. Le gabarit `sshd@.service` n'est pas masqué :
+il ne démarre que par une socket, et il n'en reste aucune.
+
+**Gardés**, parce qu'ils servent au live et n'écoutent pas le réseau : `pacman-init`
+(trousseau de pacman, donc la vérification des signatures), l'horloge
+(`systemd-timesyncd`), la synthèse vocale de l'entrée « speech » du menu
+(`livecd-talk`), ModemManager (clés 4G par NetworkManager), `pcscd` (exigé par
+`wpa_supplicant`), et les agents de VM (`vboxservice`, `vmtoolsd`, `hv_*`), inactifs
+hors de leur hyperviseur.
+
+**Contrôle.** `verify_iso_services.sh` vérifie tout cela deux fois : sur le profil
+avant `mkarchiso`, puis sur **l'image construite** avec `systemctl --root=… is-enabled`
+(réponse attendue : `masked` ou `not-found`), parce que l'installation des paquets
+peut réactiver une unité par les presets systemd. L'ISO n'arrive dans le répertoire de
+sortie qu'après ce contrôle ; s'il échoue, le build s'arrête et ne livre rien.
 
 **Chaîne de démarrage (1er boot).**
 1. `myos-prepare.service` crée l'utilisateur non-root `myos` **avant** l'autologin et

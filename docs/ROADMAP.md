@@ -417,6 +417,29 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   terminal refusé y compris par Ctrl+Alt+T, commande tapée dans « Run Program »
   escaladée et refusée.
 
+### v1.11 — aucun service entrant sur l'ISO (novembre 2026)
+- [x] **Plus de serveur SSH sur l'ISO.** Le profil `releng` d'archiso, dont l'ISO
+  dérive, active un serveur SSH qui accepte les mots de passe ; avec l'utilisateur live
+  (`myos` / `myos`, `sudo`) et sans pare-feu, les ISO **v1.0 à v1.10** donnaient root à
+  tout le réseau local : vérifié sur l'ISO v1.10 publiée, connexion acceptée depuis
+  l'hôte 70 s après l'allumage, puis `sudo`. `build_iso.sh` masque le serveur et ses
+  sockets (celles que systemd ouvre seul comprises, `systemd.ssh_auto=no` au
+  démarrage), retire cloud-init, coupe LLMNR et mDNS, désactive `choose-mirror`. Le
+  client `ssh` reste. Détail et limites : [SECURITY.md](SECURITY.md) §5.2 ; services
+  gardés et retirés : [packaging/README.md](../packaging/README.md).
+- [x] **Le build contrôle l'image construite** (`packaging/verify_iso_services.sh` :
+  `systemctl --root=… is-enabled` doit répondre `masked` ou `not-found`) et ne livre
+  pas une ISO où l'un de ces services est activé.
+- [x] `python-certifi` ajouté à la liste de paquets : il venait avec cloud-init, et
+  sans lui le pip du premier démarrage le prenait sur PyPI, avec sa propre copie des
+  autorités de certification.
+- [x] Vérifié en VM, depuis l'hôte, par les mêmes redirections de port que sur l'ISO
+  v1.10 : port 22 fermé (aucune bannière en 42 sondes sur 4 minutes, `myos` / `myos`
+  refusé), plus de réponse LLMNR ; sur la console, seules écoutes : Ollama
+  (`127.0.0.1:11434`) et le résolveur local (`127.0.0.53` et `127.0.0.54`, port 53).
+- [ ] **Avertir les utilisateurs des ISO v1.0 à v1.10** : ne pas les brancher sur un
+  réseau partagé, ou lancer `sudo systemctl disable --now sshd` dès le démarrage.
+
 ### Encore à éprouver
 - [ ] Un vrai PC (pilotes Wi-Fi, rétroéclairage, cartes graphiques ; son et Wi-Fi ont été
   validés en VM avec du matériel simulé). Le modèle sur une vraie carte graphique reste à

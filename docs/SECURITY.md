@@ -291,6 +291,7 @@ avec effet réel, puis corrigés et re-testés).
 - **IPC** : socket Unix locale uniquement. Pas d'écoute réseau par défaut.
 - **Cloud** : connexions sortantes TLS vers l'API Anthropic, uniquement en mode opt-in.
 - **Pas de serveur entrant** dans la v1 (contrairement au Relay de My_AI). Si un accès distant est ajouté plus tard, il devra être chiffré de bout en bout et authentifié, et fait l'objet d'une révision de sécurité dédiée.
+- **L'ISO non plus n'écoute pas le réseau**, depuis la v1.11 seulement : les ISO v1.0 à v1.10 avaient un serveur SSH ouvert, hérité d'archiso (cf. §5.2).
 
 ### 5.1 · Confinement du serveur d'affichage (Wayland comme couche de sécurité)
 
@@ -311,6 +312,65 @@ défense en profondeur qui s'ajoute aux trois invariants, elle ne les remplace p
 - **Invariant inchangé.** Quel que soit le serveur d'affichage, le daemon reste
   **utilisateur** et l'IPC reste une **socket Unix locale** ; le port Wayland n'ouvre
   aucune surface réseau supplémentaire.
+
+### 5.2 · Aucun service entrant sur l'ISO (depuis la v1.11)
+
+**Le défaut des ISO v1.0 à v1.10.** L'ISO dérive du profil `releng` d'archiso, qui est
+un support d'installation à distance : il active un serveur SSH qui accepte les mots de
+passe (`sshd_config.d/10-archiso.conf` : `PasswordAuthentication yes`, `PermitRootLogin
+yes`). `build_iso.sh` copiait ce profil sans le retirer. Or l'utilisateur live `myos` a
+un mot de passe documenté (`myos`) et `sudo`, et l'ISO n'a pas de pare-feu. Vérifié sur
+l'ISO v1.10 publiée, en VM, par une redirection de port de l'hôte vers le port 22 :
+`ssh myos@…` avec `myos` est accepté **70 s après l'allumage**, avant l'affichage du
+bureau, et `sudo` donne root. Sur tout réseau local où l'ISO démarrait, n'importe quel
+voisin pouvait donc devenir root du système live (session, clé API du mode cloud,
+disques de l'ordinateur). root lui-même n'entrait pas (pas de mot de passe,
+`PermitEmptyPasswords no`). Le même profil répondait en LLMNR et en mDNS sous le nom
+`archiso`, et cloud-init configurait le système, root compris, depuis tout disque
+étiqueté `CIDATA` présent au démarrage. **Contournement sur ces ISO**, à chaque
+démarrage et avant de joindre un réseau : `sudo systemctl disable --now sshd` ; ou ne
+pas les brancher sur un réseau partagé.
+
+**Ce que fait le build depuis la v1.11** (`packaging/build_iso.sh`) :
+
+- **Serveur SSH masqué** : `sshd.service` et `sshd.socket` pointent vers `/dev/null`,
+  le lien d'activation et `10-archiso.conf` sont supprimés. Le paquet `openssh` reste
+  (gnome-keyring en dépend par `gcr`, et le client `ssh` sert) : c'est pour cela que le
+  serveur est masqué, pas seulement désactivé.
+- **Accès SSH automatiques de systemd coupés** : dès que le binaire `sshd` existe,
+  `systemd-ssh-generator` ouvre de lui-même une socket Unix locale et, dans une VM, un
+  port AF_VSOCK joignable par l'hyperviseur. `systemd.ssh_auto=no` est posé sur chaque
+  entrée de démarrage (syslinux, systemd-boot, GRUB), et ces sockets sont en plus
+  masquées, pour le cas où quelqu'un démarre avec une autre ligne de commande.
+- **cloud-init retiré** de la liste de paquets, ses unités masquées.
+- **Ni LLMNR ni mDNS** : `resolved.conf.d/90-myos.conf` pose `LLMNR=no` et
+  `MulticastDNS=no`. systemd-resolved reste le résolveur local du live
+  (NetworkManager y dépose le DNS reçu).
+- `choose-mirror` (paramètre `mirror=` du noyau) désactivé : il aurait remplacé le
+  miroir figé de l'ISO.
+
+**Comment c'est vérifié.**
+
+- *Au build* : `packaging/verify_iso_services.sh` contrôle le profil avant
+  `mkarchiso`, puis **l'image construite** (`systemctl --root=… is-enabled` doit
+  répondre `masked` ou `not-found` pour chaque unité, les presets systemd pouvant
+  réactiver un service à l'installation des paquets, comme ils l'ont fait avec
+  networkd). L'ISO ne sort du répertoire de travail qu'après ce contrôle : une image
+  non conforme n'est pas livrée.
+- *Par les tests* : `tests/test_packaging/test_services_iso.py` lance ce script sur de
+  fausses racines (chaque écart est refusé) et vérifie que `build_iso.sh` et lui
+  masquent la même liste d'unités.
+- *En VM, depuis l'hôte* (cf. §8) : mêmes redirections de port que sur l'ISO v1.10.
+
+**Ce qui reste vrai (limites).** L'utilisateur live garde un mot de passe public et
+`sudo` : quiconque relance un serveur sur le live (`systemctl unmask`, puis `start`)
+le rouvre avec ce mot de passe ; le changer d'abord (`passwd`). L'ISO n'a toujours pas
+de pare-feu : elle n'expose rien parce que rien n'écoute, pas parce que quelque chose
+filtre. Enfin, l'hyperviseur d'une VM (ou le micrologiciel) peut demander à systemd
+une écoute SSH par des identifiants système (`ssh.listen`, `ssh.authorized_keys.root`,
+SMBIOS type 11) : c'est par là que le labo de test entre dans ses VM, sans rien
+ajouter à l'ISO. Sans identifiant passé, rien n'écoute ; et qui tient l'hyperviseur
+tient déjà la VM.
 
 ---
 
@@ -567,3 +627,29 @@ les demandes au modèle) :
   Échap ou ■. Le clic du modèle sur « Log Out » était bien escaladé et refusé. Corrigées
   depuis (cf. menace 5 : Alt+F4 sans fenêtre d'application bloqué, aucune confirmation
   quand un autre programme tient le clavier, injection en cours coupée à l'arrêt).
+
+**Aucun service entrant sur l'ISO (novembre 2026, v1.11).** Deux ISO démarrées dans la
+même VM, sans rien que le labo y ajoute (ni disque `CIDATA`, ni identifiant système), et
+sondées **depuis l'hôte** par les mêmes redirections de port :
+
+- **ISO v1.10 publiée** (témoin) : bannière SSH sur le port 22, `myos` / `myos` accepté
+  70 s après l'allumage, `sudo` sans mot de passe supplémentaire donne root ; root seul
+  refusé ; LLMNR répond `archiso` en TCP (port 5355).
+- **ISO construite depuis la branche** (archiso 92) : aucune bannière en 42 sondes sur
+  4 minutes, `myos` / `myos` et root rejetés à la connexion (« Connection reset by
+  peer »), LLMNR sans réponse. Lu sur la console de la VM : seules écoutes, Ollama
+  (`127.0.0.1:11434`) et le résolveur local (`127.0.0.53` et `127.0.0.54`, port 53, TCP
+  et UDP) ; `sshd.service`, `sshd.socket`, les sockets de `systemd-ssh-generator` et
+  cloud-init `masked` ; `resolvectl` : LLMNR et mDNS à `no` ; `systemd.ssh_auto=no` sur
+  la ligne de commande du noyau ; aucune socket SSH dans `systemctl list-sockets --all`
+  (la seule ligne qui contient « ssh » est l'agent GnuPG du trousseau de pacman, une
+  socket Unix locale).
+- **Entrée du labo** : avec les deux identifiants passés par QEMU, `sshd-extra.socket`
+  écoute et le labo entre par sa clé ; sans eux, la même ISO n'écoute rien (c'est le
+  démarrage du point précédent).
+- **Rien d'autre ne change** : réseau par NetworkManager, DNS, horloge, son, premier
+  démarrage en ligne et hors ligne, reconnexion rapide (20 contrôles sur 20), matrice
+  des 42 scénarios 42/42 en français puis en anglais (16 approuvées, 5 automatiques, 9
+  bloquées, 12 refusées). Retirer cloud-init retirait aussi `python-certifi`, que le
+  `pip` du premier démarrage reprenait alors sur PyPI : vu sur un premier build, paquet
+  ajouté à la liste, revérifié (certifi du système, aucun certifi dans le venv).
