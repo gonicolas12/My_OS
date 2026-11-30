@@ -63,6 +63,12 @@ python-dbus
 python-gobject
 python-keyring
 python-yaml
+# Autorités de certification de Python = celles du système (paquet Arch, lié au
+# magasin de ca-certificates). Le client `ollama` que pip installe au 1er boot
+# dépend de httpx, donc de certifi : sans ce paquet, pip le prendrait sur PyPI, avec
+# sa propre copie des autorités. Jusqu'à la v1.10 il venait avec cloud-init
+# (releng), retiré depuis (cf. build_iso.sh, « Aucun service entrant »).
+python-certifi
 # SDK du mode cloud (Claude) : paquet signé, figé sur l'instantané de l'ISO, au lieu
 # d'un pip au 1er boot qui prendrait la dernière version publiée.
 python-anthropic
