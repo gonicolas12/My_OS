@@ -714,3 +714,9 @@ seul, modèle local réel (qwen3.5:4b), Ollama 0.40.21 :
   coupée (24 caractères sur 149 en anglais, 31 sur 143 en français), touche en cours
   relâchée, contrôle arrêté, champ du popup vide. Un appui réglé sur une durée ne
   l'éprouvait pas : selon la vitesse du modèle, il tombait après la frappe.
+- **ISO de la release** (construite depuis `main` avec le durcissement contre l'injection
+  dans un fichier, même instantané, mêmes 752 paquets) : code du durcissement présent,
+  `verify_iso_services.sh` relancé sur son système de fichiers extrait (les sept unités
+  `masked`), sonde depuis l'hôte refaite (aucune bannière SSH en 43 sondes, connexions
+  rejetées, ni LLMNR ni mDNS), matrice des 42 scénarios 42/42 dans les deux langues,
+  autorisations suspendues après la lecture d'un fichier vérifiées dans les deux langues.

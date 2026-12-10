@@ -513,12 +513,22 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   trois mesures (5.5.4 : 0,7 à 1,4 s).
 
 ### v1.12 — mise à jour de sécurité de l'ISO, Ollama 0.40.21 (décembre 2026)
-- [ ] ISO à publier (release `v1.12`, avec sa somme SHA-256) ; elle remplacera celle de
-  la v1.11. Paquets de l'instantané Arch Linux Archive du **2026-12-07**, publié le 7
-  décembre à 12:44 UTC et le premier à contenir Ollama 0.40.21 ; 59 des 752 paquets de
-  la v1.11 changent, aucun n'est ajouté ni retiré, aucune dépendance nouvelle. 752
-  paquets, 1,72 Go (v1.11 : 1,71 Go) ; `packaging/verify_iso_services.sh` conforme sur
-  l'image construite.
+- [x] ISO publiée : [release `v1.12`](https://github.com/gonicolas12/My_OS/releases/tag/v1.12),
+  avec sa somme SHA-256 ; elle remplace celle de la v1.11. Paquets de l'instantané Arch
+  Linux Archive du **2026-12-07**, publié le 7 décembre à 12:44 UTC et le premier à
+  contenir Ollama 0.40.21 ; 59 des 752 paquets de la v1.11 changent, aucun n'est ajouté
+  ni retiré, aucune dépendance nouvelle. 752 paquets, 1,72 Go (v1.11 : 1,71 Go) ;
+  `packaging/verify_iso_services.sh` conforme sur l'image construite.
+- [x] **ISO de la release contrôlée** (construite le 10 décembre depuis `main`, durcissement
+  contre l'injection dans un fichier compris, sur le même instantané que l'ISO validée) :
+  liste de paquets identique (752, mêmes versions), code du durcissement présent dans
+  l'image, `verify_iso_services.sh` conforme sur son système de fichiers extrait, sonde
+  depuis l'hôte (aucune bannière SSH en 43 sondes sur 4 minutes, `myos` / `myos` et root
+  rejetés, ni LLMNR ni mDNS), matrice des 42 scénarios 42/42 en français et en anglais,
+  scénario des autorisations après une lecture 7 sur 7 dans chaque langue. Un premier
+  passage de la matrice, lancé 1 à 2 minutes après le démarrage, avait donné 41/42 : la
+  recherche de paquet (K01) précédait la synchronisation de la base de pacman ; rejoué
+  après elle, 42/42.
 - [x] **OpenSSL 4.1.1 et openssl-3 3.5.10** (1er décembre 2026) : les douze CVE de
   gravité « Low » annoncées en novembre, plus quatre publiées le 1er décembre. Trois
   « Moderate » propres à la 4.x : nom du serveur non vérifié en ECH après un
