@@ -91,11 +91,12 @@ minutes. Firefox, not on the ISO, was installed for the demo.*
 6. [The permission engine](#6--the-permission-engine)
 7. [Security](#7--security)
 8. [Architecture](#8--architecture)
-9. [Roadmap](#9--roadmap)
-10. [Project layout](#10--project-layout)
-11. [Development](#11--development)
-12. [Contributing](#12--contributing)
-13. [License](#13--license) · [Credits](#14--credits)
+9. [Project layout](#9--project-layout)
+10. [Development](#10--development)
+11. [Contributing](#11--contributing)
+12. [License](#12--license) · [Credits](#13--credits)
+
+Roadmap and version history: [docs/ROADMAP.md](docs/ROADMAP.md) (in French).
 
 ---
 
@@ -351,100 +352,7 @@ goes through the single choke point `permissions/policy_engine.py`.
 
 ---
 
-## 9 · Roadmap
-
-**v1 — complete ✅** (details and long-term vision: [docs/ROADMAP.md](docs/ROADMAP.md)).
-
-- [x] **Milestone 1 — Foundation**: systemd user daemon, global shortcut (X11), Unix
-  socket IPC, Qt popup.
-- [x] **Milestone 2 — Files + permissions**: file tools, complete permission engine,
-  SQLite audit, confirmations, agentic loop, Ollama.
-- [x] **Milestone 3 — System control**: packages (`pacman`), settings (D-Bus),
-  processes (`psutil`), one-off polkit elevation.
-- [x] **Milestone 4 — Cloud router**: API key via `keyring`, opt-in per-request toggle,
-  visible indicator, logging.
-- [x] **Milestone 5 — Packaging**: Wayland port (experimental), `archiso` ISO profile,
-  documentation finalized.
-- [x] **Security (cross-cutting)**: non-root daemon, data/instruction separation,
-  `SECURITY.md` kept up to date.
-- [x] **VM validation** (October 2026): 42 permission scenarios, interface, polkit
-  elevation, local model; 6 bypasses found, fixed and re-tested.
-
-- [x] **v1.0 released**: [GitHub release](https://github.com/gonicolas12/My_OS/releases/tag/v1.0)
-  with the ISO and its SHA-256 checksum.
-- [x] **v1.1 released**: [GitHub release](https://github.com/gonicolas12/My_OS/releases/tag/v1.1),
-  redesigned popup: resizable, maximizable or full-screen window, “Esc to close” hint,
-  conversation in My_AI's layout in black and orange, readable tool cards.
-- [x] **v1.2 released**: [GitHub release](https://github.com/gonicolas12/My_OS/releases/tag/v1.2),
-  local model: long conversations without cut answers (16,384-token window), graphics
-  card through Vulkan, faster answers without a GPU, 8-bit context, Ollama local only.
-- [x] **v1.3 released**: [GitHub release](https://github.com/gonicolas12/My_OS/releases/tag/v1.3),
-  fix: the cloud-mode API key dialog opens above the popup (it opened below it and
-  blocked it, invisible).
-- [x] **v1.4 released**: [GitHub release](https://github.com/gonicolas12/My_OS/releases/tag/v1.4),
-  fix: the first sound setting after startup (volume, mute) no longer fails while the
-  sound server starts.
-- [x] **v1.5 released**: [GitHub release](https://github.com/gonicolas12/My_OS/releases/tag/v1.5),
-  computer control: see the screen and act with the mouse and keyboard, locally
-  (accessibility + OCR, numbered elements), glowing edges and stop bar, per-request
-  approval; validated in a VM with the local model.
-- [x] **v1.6 released**: [GitHub release](https://github.com/gonicolas12/My_OS/releases/tag/v1.6),
-  English and French: interface, local and cloud model, computer control; Linux
-  language at first launch, 🌐 EN / FR button; validated in a VM in both languages (same
-  42 permission scenarios, same decisions).
-- [x] **v1.7 released**: [GitHub release](https://github.com/gonicolas12/My_OS/releases/tag/v1.7),
-  security update of the ISO on a newer Arch snapshot (certificates, Tesseract, Python,
-  Ollama), cloud SDK from the Arch repository; cloud mode with Claude Sonnet 5.5, its
-  thinking kept through tool calls, tested with a real key; Qt's standard menus in
-  My_OS's language; validated in a VM in both languages.
-- [x] **v1.8 released**: [GitHub release](https://github.com/gonicolas12/My_OS/releases/tag/v1.8),
-  security update of the ISO on a newer Arch snapshot: X server (eight flaws, including
-  one in XTEST, the extension computer control types and clicks through), Python,
-  OpenSSL 4.1 (3.6 is no longer maintained), Linux 7.3 (7.2 reached end of life),
-  Ollama; first boot without network handled (Python dependencies and model fetched
-  once the network is back, model download retried, desktop notice, clear popup
-  message); cloud mode cheaper with prompt caching (0.16 cent per request in a burst
-  instead of 1), and computer control keeping its screenshots and its reasoning during
-  a request; validated in a VM in both languages.
-- [x] **v1.9 released**: [GitHub release](https://github.com/gonicolas12/My_OS/releases/tag/v1.9),
-  security update of the ISO on a newer Arch snapshot: GPGME (pacman checks package
-  signatures with it, as root), the X server's font libraries (any program of the
-  session could crash the X server), fontconfig, the certificate store (NSS 3.134),
-  Linux 7.3.5, Ollama 0.40.17; validated in a VM in both languages.
-- [x] **v1.10 released**: [GitHub release](https://github.com/gonicolas12/My_OS/releases/tag/v1.10),
-  safer computer control: stopping it cuts the typing already in progress (the end of a
-  chunk could land in the popup's field), Alt+F4 with no application window blocked (it
-  opened Xfce's log-out window, above My_OS's confirmation), no confirmation while a
-  menu or that window holds the keyboard, xkill and KDE's no-confirmation session
-  shortcuts blocked, screen locking confirmed; cloud mode tested with a real key; same
-  packages as v1.9; validated in a VM in both languages.
-- [x] **v1.11 released**: [GitHub release](https://github.com/gonicolas12/My_OS/releases/tag/v1.11),
-  security release of the ISO: no incoming service any more (the ISOs v1.0 to v1.10
-  ran an SSH server inherited from Arch's installation medium; with the live password,
-  the local network could become root), a build that checks the image it produced, and
-  the packages of the Arch snapshot of November 29 (Tesseract 5.5.5, GLib 2.90.2, zstd
-  1.6.0, Qt 6.12.1, Linux 7.3.6, Ollama 0.40.18); validated in a VM in both languages.
-- [x] **v1.12 released**: [GitHub release](https://github.com/gonicolas12/My_OS/releases/tag/v1.12),
-  security update of the ISO: the packages of the Arch snapshot of December 7
-  (OpenSSL 4.1.1 and 3.5.10, xz 5.8.5, libffi 3.8.3, expat 2.11.0, Pango 1.59.0, Linux
-  7.3.7, PySide6 6.12.1, Ollama 0.40.21), 59 packages updated out of 752, none added
-  or removed; hidden orders in a file no longer ride on an earlier approval (once a
-  file is read, every action is asked again, naming the file; its content reaches the
-  model between a header and an end line that mark it as data); measured against
-  v1.11 on a CPU (no difference attributable to the ISO); validated in a VM in both
-  languages.
-
-**Still to prove:** real hardware (Wi-Fi drivers, backlight, graphics cards) — feedback
-welcome in the [issues](https://github.com/gonicolas12/My_OS/issues).
-
-**Beyond (long-term vision, not promised):** pure vision for applications without
-accessibility or text (specialized local model, on a graphics card), advanced
-anti-injection defenses, mainstream native Wayland, more languages. See
-[docs/ROADMAP.md](docs/ROADMAP.md).
-
----
-
-## 10 · Project layout
+## 9 · Project layout
 
 ```
 My_OS/
@@ -518,7 +426,7 @@ My_OS/
 
 ---
 
-## 11 · Development
+## 10 · Development
 
 ```bash
 pip install -r requirements.txt
@@ -537,7 +445,7 @@ its English translation in `core/locales/en.py` (the tests fail otherwise).
 
 ---
 
-## 12 · Contributing
+## 11 · Contributing
 
 Contributions are welcome!
 
@@ -553,11 +461,11 @@ Bug reports and ideas: through GitHub *issues*, in English or in French.
 
 ---
 
-## 13 · License
+## 12 · License
 
 [MIT](LICENSE). You are free to use, modify and redistribute My_OS.
 
-## 14 · Credits
+## 13 · Credits
 
 Designed in the line of [My_AI](https://github.com/gonicolas12/My_AI). Built to stay
 **local, private and safe**. Thanks to the projects that make it possible: Arch Linux,

@@ -92,11 +92,12 @@ pour la démo.*
 6. [Le moteur de permissions](#6--le-moteur-de-permissions)
 7. [Sécurité](#7--sécurité)
 8. [Architecture](#8--architecture)
-9. [Roadmap](#9--roadmap)
-10. [Arborescence du projet](#10--arborescence-du-projet)
-11. [Développement](#11--développement)
-12. [Contribuer](#12--contribuer)
-13. [Licence](#13--licence) · [Crédits](#14--crédits)
+9. [Arborescence du projet](#9--arborescence-du-projet)
+10. [Développement](#10--développement)
+11. [Contribuer](#11--contribuer)
+12. [Licence](#12--licence) · [Crédits](#13--crédits)
+
+Roadmap et historique des versions : [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 
@@ -351,107 +352,7 @@ par le point de passage unique `permissions/policy_engine.py`.
 
 ---
 
-## 9 · Roadmap
-
-**v1 — terminée ✅** (détails et vision long terme : [docs/ROADMAP.md](docs/ROADMAP.md)).
-
-- [x] **Jalon 1 — Socle** : daemon systemd utilisateur, raccourci global (X11), IPC socket
-  Unix, popup Qt.
-- [x] **Jalon 2 — Fichiers + permissions** : outils fichiers, moteur de permissions
-  complet, audit SQLite, confirmations, boucle agentique, Ollama.
-- [x] **Jalon 3 — Pilotage système** : paquets (`pacman`), réglages (D-Bus), processus
-  (`psutil`), élévation polkit ponctuelle.
-- [x] **Jalon 4 — Routeur cloud** : clé API via `keyring`, toggle opt-in par requête,
-  indicateur visible, journalisation.
-- [x] **Jalon 5 — Packaging** : port Wayland (expérimental), profil ISO `archiso`,
-  finalisation de la documentation.
-- [x] **Sécurité (transverse)** : daemon non-root, séparation données/instructions,
-  `SECURITY.md` tenu à jour.
-- [x] **Validation en VM** (octobre 2026) : 42 scénarios de permissions, interface,
-  élévation polkit, modèle local ; 6 contournements trouvés, corrigés et re-testés.
-
-- [x] **v1.0 publiée** : [release GitHub](https://github.com/gonicolas12/My_OS/releases/tag/v1.0)
-  avec l'ISO et sa somme SHA-256.
-- [x] **v1.1 publiée** : [release GitHub](https://github.com/gonicolas12/My_OS/releases/tag/v1.1),
-  interface du popup repensée : fenêtre redimensionnable, agrandie ou en plein écran,
-  rappel « Échap pour fermer », conversation sur le gabarit de My_AI en noir et orange,
-  cartes d'outils lisibles.
-- [x] **v1.2 publiée** : [release GitHub](https://github.com/gonicolas12/My_OS/releases/tag/v1.2),
-  modèle local : conversations longues sans réponse coupée (fenêtre de 16 384 tokens),
-  carte graphique via Vulkan, réponses plus rapides sans GPU, contexte en 8 bits, Ollama
-  en local seul.
-- [x] **v1.3 publiée** : [release GitHub](https://github.com/gonicolas12/My_OS/releases/tag/v1.3),
-  correctif : la saisie de la clé API du mode cloud s'ouvre au-dessus du popup (elle
-  s'ouvrait dessous et le bloquait sans être visible).
-- [x] **v1.4 publiée** : [release GitHub](https://github.com/gonicolas12/My_OS/releases/tag/v1.4),
-  correctif : le premier réglage du son après le démarrage (volume, sourdine) n'échoue
-  plus pendant que le serveur son démarre.
-- [x] **v1.5 publiée** : [release GitHub](https://github.com/gonicolas12/My_OS/releases/tag/v1.5),
-  contrôle de l'ordinateur : voir l'écran et agir à la souris et au clavier, en local
-  (accessibilité + OCR, éléments numérotés), bords lumineux et barre d'arrêt, accord par
-  demande ; validé en VM avec le modèle local.
-- [x] **v1.6 publiée** : [release GitHub](https://github.com/gonicolas12/My_OS/releases/tag/v1.6),
-  français et anglais : interface, modèle local et cloud, contrôle de l'ordinateur ;
-  langue de Linux au premier lancement, bouton 🌐 FR / EN ; validée en VM dans les deux
-  langues (mêmes 42 scénarios de permissions, mêmes décisions).
-- [x] **v1.7 publiée** : [release GitHub](https://github.com/gonicolas12/My_OS/releases/tag/v1.7),
-  mise à jour de sécurité de l'ISO sur un instantané Arch plus récent (certificats,
-  Tesseract, Python, Ollama), SDK du mode cloud depuis le dépôt Arch ; mode cloud avec
-  Claude Sonnet 5.5, sa réflexion gardée entre les appels d'outils, éprouvé avec une
-  vraie clé ; menus standard de Qt dans la langue de My_OS ; validée en VM dans les deux
-  langues.
-- [x] **v1.8 publiée** : [release GitHub](https://github.com/gonicolas12/My_OS/releases/tag/v1.8),
-  mise à jour de sécurité de l'ISO sur un instantané Arch plus récent : serveur X (huit
-  failles, dont une dans XTEST, l'extension par laquelle le contrôle de l'ordinateur
-  tape et clique), Python, OpenSSL 4.1 (la 3.6 n'est plus maintenue), Linux 7.3 (fin de
-  vie de la 7.2), Ollama ; premier démarrage sans réseau pris en charge (dépendances
-  Python et modèle récupérés dès le retour du réseau, téléchargement du modèle
-  retenté, avis du bureau, message clair du popup) ; mode cloud moins cher grâce au
-  cache de prompt (0,16 centime par demande en rafale au lieu de 1), et contrôle de
-  l'ordinateur qui garde ses captures et sa réflexion pendant une demande ; validée en
-  VM dans les deux langues.
-- [x] **v1.9 publiée** : [release GitHub](https://github.com/gonicolas12/My_OS/releases/tag/v1.9),
-  mise à jour de sécurité de l'ISO sur un instantané Arch plus récent : GPGME (pacman
-  vérifie avec lui la signature des paquets, en root), bibliothèques de polices du
-  serveur X (tout programme de la session pouvait faire planter le serveur X),
-  fontconfig, magasin de certificats (NSS 3.134), Linux 7.3.5, Ollama 0.40.17 ; validée
-  en VM dans les deux langues.
-- [x] **v1.10 publiée** : [release GitHub](https://github.com/gonicolas12/My_OS/releases/tag/v1.10),
-  contrôle de l'ordinateur plus sûr : l'arrêt coupe la frappe déjà lancée (la fin d'un
-  morceau pouvait arriver dans le champ du popup), Alt+F4 sans fenêtre d'application
-  bloqué (il ouvrait la fenêtre de fermeture de session d'Xfce, au-dessus de la
-  confirmation de My_OS), aucune confirmation quand un menu ou cette fenêtre tient le
-  clavier, xkill et les raccourcis de KDE qui ferment la session sans confirmation
-  bloqués, verrouillage de l'écran confirmé ; mode cloud éprouvé avec une vraie clé ;
-  mêmes paquets que la v1.9 ; validée en VM dans les deux langues.
-- [x] **v1.11 publiée** : [release GitHub](https://github.com/gonicolas12/My_OS/releases/tag/v1.11),
-  version de sécurité de l'ISO : plus aucun service entrant (les ISO v1.0 à v1.10
-  lançaient un serveur SSH hérité du support d'installation d'Arch ; avec le mot de
-  passe live, le réseau local pouvait devenir root), un build qui contrôle l'image
-  qu'il a produite, et les paquets de l'instantané Arch du 29 novembre (Tesseract
-  5.5.5, GLib 2.90.2, zstd 1.6.0, Qt 6.12.1, Linux 7.3.6, Ollama 0.40.18) ; validée
-  en VM dans les deux langues.
-- [x] **v1.12 publiée** : [release GitHub](https://github.com/gonicolas12/My_OS/releases/tag/v1.12),
-  mise à jour de sécurité de l'ISO : les paquets de l'instantané Arch du 7 décembre
-  (OpenSSL 4.1.1 et 3.5.10, xz 5.8.5, libffi 3.8.3, expat 2.11.0, Pango 1.59.0, Linux
-  7.3.7, PySide6 6.12.1, Ollama 0.40.21), 59 paquets mis à jour sur 752, aucun ajouté
-  ni retiré ; un ordre caché dans un fichier ne profite plus d'une autorisation donnée
-  avant (après la lecture d'un fichier, chaque action est redemandée en nommant le
-  fichier ; son contenu arrive au modèle entre une ligne de tête et une ligne de fin
-  qui le désignent comme une donnée) ; mesurée contre la v1.11 sur processeur (aucun
-  écart attribuable à l'ISO) ; validée en VM dans les deux langues.
-
-**Encore à éprouver :** matériel réel (pilotes Wi-Fi, rétroéclairage, cartes graphiques)
-— retours bienvenus dans les [issues](https://github.com/gonicolas12/My_OS/issues).
-
-**Au-delà (vision long terme, non promise) :** vision pure pour les applications sans
-accessibilité ni texte (modèle local spécialisé, sur carte graphique), défenses
-anti-injection avancées, Wayland natif grand public, d'autres langues. Voir
-[docs/ROADMAP.md](docs/ROADMAP.md).
-
----
-
-## 10 · Arborescence du projet
+## 9 · Arborescence du projet
 
 ```
 My_OS/
@@ -525,7 +426,7 @@ My_OS/
 
 ---
 
-## 11 · Développement
+## 10 · Développement
 
 ```bash
 pip install -r requirements.txt
@@ -544,7 +445,7 @@ sa traduction dans `core/locales/en.py` (les tests échouent sinon).
 
 ---
 
-## 12 · Contribuer
+## 11 · Contribuer
 
 Les contributions sont bienvenues !
 
@@ -559,11 +460,11 @@ Signalements de bugs et idées : via les *issues* GitHub, en français ou en ang
 
 ---
 
-## 13 · Licence
+## 12 · Licence
 
 [MIT](LICENSE). Vous êtes libre d'utiliser, modifier et redistribuer My_OS.
 
-## 14 · Crédits
+## 13 · Crédits
 
 Conçu dans la lignée de [My_AI](https://github.com/gonicolas12/My_AI). Construit pour
 rester **local, privé et sûr**. Merci aux projets qui le rendent possible : Arch Linux,
