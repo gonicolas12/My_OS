@@ -67,6 +67,14 @@ CONTROL_HINT = N_(
     "de passe et demandes d'élévation ne sont jamais touchés."
 )
 CONTROL_APPROVE = N_("Autoriser pour cette demande")
+# Action proposée après la lecture d'un fichier (payload ``after_reading``) : un
+# fichier piégé peut se faire passer pour l'utilisateur (cf. docs/SECURITY.md
+# menace 1). Les chemins sont des données : affichés en texte brut.
+AFTER_READING = N_(
+    "⚠ Action proposée après la lecture de {files} : un fichier ne peut pas donner "
+    "d'ordre. N'acceptez que si c'est vous qui l'avez demandée."
+)
+_AFTER_READING_MAX = 3  # fichiers nommés, les autres résumés par « … »
 # Libellés sur une ligne ; valeurs qui se replient (jamais tronquées) : l'utilisateur
 # doit voir le chemin COMPLET de ce qu'il approuve, même très long.
 _LABEL_CELL = (
@@ -163,6 +171,7 @@ class ConfirmDialog(QDialog):
         requires_elevation = bool(self._payload.get("requires_elevation", False))
         allowed_scopes = self._payload.get("allowed_scopes") or []
         control = bool(self._payload.get("control", False))
+        after_reading = [str(p) for p in self._payload.get("after_reading") or []]
 
         title = tr(CONTROL_TITLE) if control else tr("Confirmation requise")
         if requires_elevation:
@@ -243,6 +252,16 @@ class ConfirmDialog(QDialog):
                 "</table>"
             )
         layout.addWidget(card)
+
+        if after_reading and not control:
+            files = ", ".join(after_reading[:_AFTER_READING_MAX])
+            if len(after_reading) > _AFTER_READING_MAX:
+                files += ", …"
+            reading = QLabel(tr(AFTER_READING, files=files))
+            reading.setObjectName("readingWarning")
+            reading.setTextFormat(Qt.TextFormat.PlainText)
+            reading.setWordWrap(True)
+            layout.addWidget(reading)
 
         if requires_elevation:
             warning = QLabel(

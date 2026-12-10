@@ -33,7 +33,7 @@ inconnue : langue par défaut du daemon. Elle ne change aucune décision de perm
 { "type": "token", "id": "uuid", "text": "fragment de réponse" }
 { "type": "tool_result", "id": "uuid", "tool": "list_processes", "status": "ok", "text": "sortie de l'outil" }
 { "type": "notice", "id": "uuid", "level": "info", "text": "☁ Requête envoyée au cloud (Claude)." }
-{ "type": "confirmation_needed", "id": "uuid", "request_id": "uuid-action", "tool": "delete_file", "args": {...}, "risk_level": 2, "summary": "...", "requires_elevation": false, "allowed_scopes": [] }
+{ "type": "confirmation_needed", "id": "uuid", "request_id": "uuid-action", "tool": "delete_file", "args": {...}, "risk_level": 2, "summary": "...", "requires_elevation": false, "allowed_scopes": [], "after_reading": [] }
 { "type": "done", "id": "uuid" }
 { "type": "error", "id": "uuid", "message": "..." }
 ```
@@ -70,6 +70,8 @@ renforcée, « une fois » seulement), `["session"]` pour un outil sans chemin (
 `install_package`), `["this_folder", "session"]` sinon. Le popup n'affiche que ces
 boutons ; **« Refuser » est le bouton par défaut** (Entrée), et la fenêtre reste
 au-dessus du popup. `requires_elevation` n'est vrai que si l'outil passera par polkit.
+
+`after_reading` liste les fichiers lus plus tôt dans la requête (chemins réels, dans l'ordre de leur première lecture ; `[]` sinon). Le popup prévient alors, en texte brut, que l'action a été proposée après leur lecture : un fichier ne commande rien, et un fichier piégé peut se faire passer pour l'utilisateur (SECURITY menace 1). Après une lecture, les grants accordés plus tôt ne couvrent plus rien dans la requête (§10.4) : une action déjà autorisée « pour cette session » est redemandée.
 
 ### Réponse de confirmation popup → daemon
 ```json
@@ -995,7 +997,7 @@ reçoit rien de ce que tapait le modèle.
 d'une requête : confirmation de contrôle (§1), puis `begin` ; un refus vaut pour toute la
 requête. Les grants de la requête (`RequestGrants`) couvrent alors les outils de l'écran
 au niveau 1 seulement ; aucune portée durable ne leur est proposée
-(`grantable_scopes` → `[]`). Plafond de `MAX_CONTROL_STEPS` = 40 étapes pendant le
+(`grantable_scopes` → `[]`). Après un outil de `CONTENT_TOOLS` réussi (`read_file`, qui rend le contenu entre une ligne de tête et une ligne de fin, `tools.files.framed_file_content`), l'orchestrator appelle `RequestGrants.content_read(path)` : les grants accordés plus tôt, de la session ou de la requête, ne couvrent plus rien ; seuls valent ceux accordés depuis la dernière lecture, et `files_read` remplit `after_reading` des confirmations suivantes. Les outils de l'écran gardent leur session. Plafond de `MAX_CONTROL_STEPS` = 40 étapes pendant le
 contrôle (12 sinon). La session est fermée en fin de requête quoi qu'il arrive. Une
 capture d'écran par étape dans l'historique ; en mode cloud, celles des étapes
 précédentes restent jusqu'à la fin de la requête (§5.2, §6).

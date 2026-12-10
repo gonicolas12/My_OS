@@ -59,7 +59,7 @@ from permissions.confirmation import (
     new_request_id,
 )
 from permissions.policy_engine import evaluate
-from permissions.risk_levels import COMPUTER_TOOLS
+from permissions.risk_levels import COMPUTER_TOOLS, CONTENT_TOOLS
 from permissions.session_grants import RequestGrants, SessionGrants
 from tools.base_tool import BaseTool, ToolResult
 
@@ -738,6 +738,7 @@ class Orchestrator:  # pylint: disable=too-many-instance-attributes
                 tool=tool,
                 args=args,
                 decision=decision,
+                after_reading=request.grants.files_read,
             )
             response = self._confirmation.ask(payload)
             if not response.is_approval:
@@ -774,6 +775,10 @@ class Orchestrator:  # pylint: disable=too-many-instance-attributes
         self._audit.update_result(
             row_id, success=result.success, reversible=result.reversible
         )
+        if result.success and tool.name in CONTENT_TOOLS:
+            # Contenu lu : les grants accordés plus tôt ne couvrent plus la suite.
+            for path in tool.affected_paths(args):
+                request.grants.content_read(path)
         status = RESULT_OK if result.success else RESULT_ERROR
         text = _emit_result(reply, msg_id, tool.name, status, result.output)
         return text, result.image

@@ -76,7 +76,7 @@ Voir `SECURITY.md §4` pour les règles. Modules :
 | `risk_levels.py` | table statique outil → niveau (source de vérité) |
 | `policy_engine.py` | décide auto / confirm / bloqué ; applique l'escalade ; les grants ne couvrent que le niveau 1 |
 | `blocklist.py` | niveau 3, vérifié en premier |
-| `session_grants.py` | mémorise « ce dossier / cette session » (jamais pour le niveau 2) |
+| `session_grants.py` | mémorise « ce dossier / cette session » (jamais pour le niveau 2) ; dans une requête, ne couvre plus rien après la lecture d'un fichier |
 | `confirmation.py` | construit la demande de confirmation pour l'UI, avec les portées autorisées (`allowed_scopes`) |
 | `audit_log.py` | écrit chaque action dans `~/.local/share/my_os/audit.db` (SQLite) |
 

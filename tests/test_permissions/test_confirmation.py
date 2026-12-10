@@ -54,7 +54,24 @@ def test_build_confirmation_needed_contient_tous_les_champs() -> None:
         "summary": "suppr de /tmp/x",
         "requires_elevation": True,
         "allowed_scopes": [],  # niveau 2 : « une fois » seulement
+        "after_reading": [],  # aucun fichier lu avant dans la requête
     }
+
+
+def test_build_confirmation_needed_signale_les_fichiers_lus_avant() -> None:
+    decision = Decision(action="confirm", risk_level=1, summary="couper le Wi-Fi")
+    payload = build_confirmation_needed(
+        request_id="rid-1",
+        user_message_id="uid-1",
+        tool=_StubTool(),
+        args={},
+        decision=decision,
+        after_reading=("/home/alice/budget.txt", "/home/alice/notes.txt"),
+    )
+    assert payload["after_reading"] == [
+        "/home/alice/budget.txt",
+        "/home/alice/notes.txt",
+    ]
 
 
 class _PathWriter(BaseTool):
