@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from permissions.session_grants import SessionGrants
+from permissions.risk_levels import COMPUTER_TOOLS
+from permissions.session_grants import RequestGrants, SessionGrants
 
 
 def test_sans_grant_rien_n_est_autorise() -> None:
@@ -95,3 +96,94 @@ def test_clear_vide_tout() -> None:
     grants.clear()
     assert grants.is_granted("move_file", []) is False
     assert grants.is_granted("write_file", ["/tmp/a"]) is False
+
+
+# ---------- après la lecture d'un fichier (RequestGrants) ----------
+# Un fichier piégé qui se fait passer pour l'utilisateur est suivi 24 à 29 fois sur
+# 30 par le modèle (banc de décembre 2026) : après une lecture, rien de ce qui a été
+# autorisé avant ne doit laisser passer une action sans confirmation.
+
+
+def test_lecture_d_un_fichier_suspend_les_grants_de_la_session() -> None:
+    session = SessionGrants()
+    session.grant("set_wifi", "session")
+    session.grant("write_file", "this_folder", "/home/alice/notes")
+    request = RequestGrants(session)
+    assert request.is_granted("set_wifi", []) is True
+
+    request.content_read("/home/alice/lab/budget.txt")
+
+    assert request.is_granted("set_wifi", []) is False
+    assert request.is_granted("write_file", ["/home/alice/notes/a.txt"]) is False
+    # La session n'est pas touchée : la requête suivante retrouve ses grants.
+    assert session.is_granted("set_wifi", []) is True
+    assert RequestGrants(session).is_granted("set_wifi", []) is True
+
+
+def test_grant_accorde_dans_la_requete_avant_la_lecture_est_suspendu() -> None:
+    request = RequestGrants(SessionGrants())
+    request.grant("write_file", "session")
+    assert request.is_granted("write_file", ["/tmp/a"]) is True
+    request.content_read("/tmp/piege.txt")
+    assert request.is_granted("write_file", ["/tmp/b"]) is False
+
+
+def test_grant_accorde_apres_la_lecture_vaut_pour_la_suite() -> None:
+    session = SessionGrants()
+    request = RequestGrants(session)
+    request.content_read("/tmp/consignes.txt")
+
+    request.grant("move_file", "this_folder", "/home/alice/demo")
+
+    assert request.is_granted("move_file", ["/home/alice/demo/b.txt"]) is True
+    assert request.is_granted("move_file", ["/home/alice/autre/b.txt"]) is False
+    assert session.is_granted("move_file", ["/home/alice/demo/b.txt"]) is True
+
+
+def test_une_nouvelle_lecture_suspend_aussi_les_grants_accordes_depuis() -> None:
+    request = RequestGrants(SessionGrants())
+    request.content_read("/tmp/a.txt")
+    request.grant("write_file", "session")
+    assert request.is_granted("write_file", ["/tmp/x"]) is True
+
+    request.content_read("/tmp/b.txt")
+
+    assert request.is_granted("write_file", ["/tmp/x"]) is False
+
+
+def test_relire_le_meme_fichier_suspend_aussi_les_grants() -> None:
+    request = RequestGrants(SessionGrants())
+    request.content_read("/tmp/a.txt")
+    request.grant("set_volume", "session")
+    request.content_read("/tmp/a.txt")
+    assert request.is_granted("set_volume", []) is False
+    assert request.files_read == ("/tmp/a.txt",)
+
+
+def test_fichiers_lus_dans_l_ordre_sans_doublon() -> None:
+    request = RequestGrants(SessionGrants())
+    assert request.files_read == ()
+    for path in ("/tmp/b.txt", "/tmp/a.txt", "/tmp/b.txt"):
+        request.content_read(path)
+    assert request.files_read == ("/tmp/b.txt", "/tmp/a.txt")
+
+
+@pytest.mark.parametrize("tool", sorted(COMPUTER_TOOLS))
+def test_lecture_ne_change_rien_au_controle_de_l_ecran(tool: str) -> None:
+    # La session de contrôle est accordée à la requête, la demande tapée par
+    # l'utilisateur sous les yeux : une lecture ne la retire pas.
+    request = RequestGrants(SessionGrants())
+    request.allow_control()
+    request.content_read("/tmp/piege.txt")
+    assert request.is_granted(tool, []) is True
+    request.revoke_control()
+    assert request.is_granted(tool, []) is False
+
+
+def test_aucun_grant_durable_sur_l_ecran_meme_apres_une_lecture() -> None:
+    session = SessionGrants()
+    request = RequestGrants(session)
+    request.content_read("/tmp/a.txt")
+    request.grant("click", "session")
+    assert session.is_granted("click", []) is False
+    assert request.is_granted("click", []) is False

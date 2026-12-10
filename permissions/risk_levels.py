@@ -52,6 +52,12 @@ TOOL_RISK_LEVELS: dict[str, int] = {
     "focus_window": 1,
 }
 
+# Outils dont le résultat rapporte le contenu d'un fichier : une donnée écrite par
+# n'importe qui, jamais une instruction (cf. docs/SECURITY.md §2.2). Après l'un d'eux,
+# les grants accordés plus tôt ne couvrent plus aucune action de la requête : chacune
+# redemande confirmation (cf. ``RequestGrants.content_read``).
+CONTENT_TOOLS: frozenset[str] = frozenset({"read_file"})
+
 # Outils du contrôle de l'ordinateur. Ils ne s'exécutent que dans une session de
 # contrôle, accordée par l'utilisateur pour UNE requête (confirmation dédiée) :
 # elle couvre leurs actions de niveau 1, jamais celles escaladées en niveau 2, et

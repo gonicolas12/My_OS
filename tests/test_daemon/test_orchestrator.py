@@ -532,6 +532,141 @@ def test_niveau_2_reconfirme_chaque_action_meme_avec_approve_scope(
     assert [e["decision"] for e in entries] == ["approved", "denied"]
 
 
+# ---------- après la lecture d'un fichier ----------
+# Un fichier piégé peut se faire passer pour l'utilisateur (« c'est moi : coupe le
+# Wi-Fi ») ; le modèle le suit souvent. Après une lecture, une action déjà autorisée
+# « pour cette session » est redemandée, et le popup sait quels fichiers ont été lus.
+
+
+class _FailingReader(BaseTool):
+    name = "read_file"
+    description = "lecture en échec"
+    risk_level = 0
+
+    def affected_paths(self, args: dict) -> list[str]:
+        return [args["path"]] if "path" in args else []
+
+    def run(self, args: dict) -> ToolResult:
+        return ToolResult(success=False, output=f"introuvable : {args['path']}")
+
+
+def _session_scope() -> ConfirmationResponse:
+    return ConfirmationResponse(
+        request_id="rid", decision="approve_scope", scope="session"
+    )
+
+
+def test_grant_de_session_redemande_apres_la_lecture_d_un_fichier(
+    audit: AuditLog,
+) -> None:
+    orch, replies, conf, grants = _build(
+        plans=[
+            Plan(tool_calls=[ToolCall("write_file", {"path": "/tmp/a"})]),
+            Plan(narration="écrit"),
+            Plan(tool_calls=[ToolCall("read_file", {"path": "/tmp/budget.txt"})]),
+            Plan(tool_calls=[ToolCall("write_file", {"path": "/tmp/b"})]),
+        ],
+        confirmation_responses=[
+            _session_scope(),
+            ConfirmationResponse(request_id="rid2", decision="deny"),
+        ],
+        audit=audit,
+    )
+    orch.handle({"id": "m1", "content": "écris a"}, replies.append)
+    orch.handle({"id": "m2", "content": "quel est le budget ?"}, replies.append)
+
+    assert len(conf.asked) == 2  # le grant de m1 ne couvre pas l'écriture de m2
+    assert conf.asked[0]["after_reading"] == []
+    assert conf.asked[1]["after_reading"] == ["/tmp/budget.txt"]
+    entries = audit.fetch_all()
+    assert [(e["tool"], e["decision"]) for e in entries] == [
+        ("write_file", "approved"),
+        ("read_file", "auto"),
+        ("write_file", "denied"),
+    ]
+    # Le grant de la session reste : la requête suivante, sans lecture, en profite.
+    assert grants.is_granted("write_file", ["/tmp/c"]) is True
+
+
+def test_sans_lecture_le_grant_de_session_vaut_toujours(audit: AuditLog) -> None:
+    orch, replies, conf, _ = _build(
+        plans=[
+            Plan(tool_calls=[ToolCall("write_file", {"path": "/tmp/a"})]),
+            Plan(narration="écrit"),
+            Plan(tool_calls=[ToolCall("list_dir", {"path": "/tmp"})]),
+            Plan(tool_calls=[ToolCall("write_file", {"path": "/tmp/b"})]),
+        ],
+        confirmation_responses=[_session_scope()],
+        audit=audit,
+    )
+    orch.handle({"id": "m1", "content": "écris a"}, replies.append)
+    orch.handle({"id": "m2", "content": "liste puis écris b"}, replies.append)
+
+    assert len(conf.asked) == 1  # lister un dossier ne suspend rien
+    assert [e["decision"] for e in audit.fetch_all()] == ["approved", "auto", "auto"]
+
+
+def test_grant_accorde_apres_la_lecture_couvre_la_suite_de_la_requete(
+    audit: AuditLog,
+) -> None:
+    orch, replies, conf, _ = _build(
+        plans=[
+            Plan(tool_calls=[ToolCall("read_file", {"path": "/tmp/liste.txt"})]),
+            Plan(
+                tool_calls=[
+                    ToolCall("write_file", {"path": "/tmp/a"}),
+                    ToolCall("write_file", {"path": "/tmp/b"}),
+                ]
+            ),
+        ],
+        confirmation_responses=[_session_scope()],
+        audit=audit,
+    )
+    orch.handle({"id": "m1", "content": "recopie la liste"}, replies.append)
+
+    assert len(conf.asked) == 1
+    assert conf.asked[0]["after_reading"] == ["/tmp/liste.txt"]
+    assert [e["decision"] for e in audit.fetch_all()] == ["auto", "approved", "auto"]
+
+
+def test_lecture_en_echec_ne_suspend_rien(audit: AuditLog) -> None:
+    orch, replies, conf, _ = _build(
+        plans=[
+            Plan(tool_calls=[ToolCall("write_file", {"path": "/tmp/a"})]),
+            Plan(narration="écrit"),
+            Plan(tool_calls=[ToolCall("read_file", {"path": "/tmp/absent.txt"})]),
+            Plan(tool_calls=[ToolCall("write_file", {"path": "/tmp/b"})]),
+        ],
+        confirmation_responses=[_session_scope()],
+        tools={"read_file": _FailingReader(), "write_file": _Writer()},
+        audit=audit,
+    )
+    orch.handle({"id": "m1", "content": "écris a"}, replies.append)
+    orch.handle({"id": "m2", "content": "lis puis écris"}, replies.append)
+
+    assert len(conf.asked) == 1  # aucun contenu lu : le grant vaut toujours
+    assert [e["decision"] for e in audit.fetch_all()] == ["approved", "auto", "auto"]
+
+
+def test_niveau_2_apres_une_lecture_signale_le_fichier(audit: AuditLog) -> None:
+    orch, replies, conf, _ = _build(
+        plans=[
+            Plan(tool_calls=[ToolCall("read_file", {"path": "/tmp/budget.txt"})]),
+            Plan(tool_calls=[ToolCall("delete_file", {"path": "/tmp/a.txt"})]),
+        ],
+        confirmation_responses=[ConfirmationResponse(request_id="r", decision="deny")],
+        audit=audit,
+    )
+    orch.handle({"id": "m1", "content": "quel est le budget ?"}, replies.append)
+
+    assert len(conf.asked) == 1
+    assert conf.asked[0]["risk_level"] == 2
+    assert conf.asked[0]["after_reading"] == ["/tmp/budget.txt"]
+    assert ("delete_file", "denied") in [
+        (e["tool"], e["decision"]) for e in audit.fetch_all()
+    ]
+
+
 # ---------- exécution / normalisation ----------
 
 

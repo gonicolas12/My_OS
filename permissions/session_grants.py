@@ -97,6 +97,14 @@ class RequestGrants:
     couverts — et le ``policy_engine`` ne laisse un grant couvrir que le niveau 1 :
     une action escaladée (terminal, bouton « Supprimer »…) reste redemandée.
 
+    Après la lecture d'un fichier (:meth:`content_read`), les grants accordés plus
+    tôt ne couvrent plus rien dans la requête : un fichier piégé qui se fait passer
+    pour l'utilisateur ne fait pas agir le modèle en silence (mesuré : une telle note
+    est suivie 17 à 29 fois sur 30 selon la langue et l'habillage du contenu, cf.
+    docs/SECURITY.md menace 1). Seuls valent les grants accordés depuis la dernière
+    lecture, en connaissance de cause. Les outils de l'écran ne changent pas : leur
+    session est accordée à la requête.
+
     Même interface que :class:`SessionGrants` pour le ``policy_engine`` ; les grants
     « dossier » et « session » sont enregistrés dans la session partagée.
     """
@@ -104,6 +112,26 @@ class RequestGrants:
     def __init__(self, session: SessionGrants) -> None:
         self._session = session
         self._control = False
+        # Fichiers lus dans la requête (ordre de lecture, sans doublon) et grants
+        # accordés depuis la dernière lecture.
+        self._files_read: list[str] = []
+        self._since_read = SessionGrants()
+
+    @property
+    def files_read(self) -> tuple[str, ...]:
+        """Fichiers lus dans cette requête, dans l'ordre de leur première lecture."""
+        return tuple(self._files_read)
+
+    def content_read(self, path: str) -> None:
+        """Un fichier vient d'être lu : son contenu est une donnée non fiable.
+
+        Les grants accordés jusque-là, ceux de la session comme ceux de la requête,
+        ne couvrent plus aucune action de la requête ; une nouvelle lecture remet
+        aussi à zéro ceux accordés depuis la précédente.
+        """
+        if path not in self._files_read:
+            self._files_read.append(path)
+        self._since_read = SessionGrants()
 
     @property
     def control_allowed(self) -> bool:
@@ -119,13 +147,24 @@ class RequestGrants:
         self._control = False
 
     def grant(self, tool_name: str, scope: str, target: str | None = None) -> None:
-        """Enregistre un grant de session (délégué à :class:`SessionGrants`)."""
+        """Enregistre un grant de session (délégué à :class:`SessionGrants`).
+
+        Accordé après la lecture d'un fichier, il couvre aussi la suite de la
+        requête, jusqu'à la lecture suivante.
+        """
         if tool_name in COMPUTER_TOOLS:
             return  # jamais de grant durable sur le contrôle de l'écran
         self._session.grant(tool_name, scope, target)
+        if self._files_read:
+            self._since_read.grant(tool_name, scope, target)
 
     def is_granted(self, tool_name: str, paths: list[str]) -> bool:
-        """Grants de la session, plus le contrôle accordé à la requête."""
+        """Grants de la session, plus le contrôle accordé à la requête.
+
+        Après la lecture d'un fichier : seulement les grants accordés depuis.
+        """
         if tool_name in COMPUTER_TOOLS:
             return self._control
+        if self._files_read:
+            return self._since_read.is_granted(tool_name, paths)
         return self._session.is_granted(tool_name, paths)

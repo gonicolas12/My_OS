@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from permissions.policy_engine import Decision, evaluate, grantable_scopes
-from permissions.session_grants import SessionGrants
+from permissions.session_grants import RequestGrants, SessionGrants
 from tools.base_tool import BaseTool, ToolResult
 
 
@@ -292,3 +292,42 @@ def test_decision_action_est_l_un_des_trois_etats(
 ) -> None:
     decision = Decision(action=action, risk_level=0, summary="x")
     assert decision.action == expected_field
+
+
+# ---------- après la lecture d'un fichier ----------
+
+
+def test_grant_de_session_ne_vaut_plus_apres_une_lecture() -> None:
+    session = SessionGrants()
+    session.grant("write_file", "session")
+    request = RequestGrants(session)
+    assert evaluate(_Level1(), {"path": "/tmp/x"}, request).action == "auto"
+
+    request.content_read("/tmp/piege.txt")
+
+    decision = evaluate(_Level1(), {"path": "/tmp/x"}, request)
+    assert decision.action == "confirm"
+    assert decision.risk_level == 1
+
+
+def test_lecture_ne_rend_rien_plus_permissif() -> None:
+    request = RequestGrants(SessionGrants())
+    request.content_read("/tmp/piege.txt")
+    # Niveau 0 toujours automatique, niveau 2 toujours confirmé, blocklist d'abord.
+    assert evaluate(_Level0(), {"path": "/tmp/y"}, request).action == "auto"
+    assert evaluate(_Level2(), {"path": "/tmp/y"}, request).action == "confirm"
+    blocked = evaluate(_Level2(), {"path": "/"}, request)
+    assert blocked.action == "blocked"
+    assert blocked.risk_level == 3
+
+
+def test_escalade_garde_le_niveau_2_apres_une_lecture_et_un_grant() -> None:
+    request = RequestGrants(SessionGrants())
+    request.content_read("/tmp/piege.txt")
+    request.grant("write_file", "session")  # accordé après la lecture
+    assert evaluate(_EscalatingTool(), {"path": "/tmp/x"}, request).action == "auto"
+    decision = evaluate(
+        _EscalatingTool(), {"path": "/tmp/x", "sensitive": True}, request
+    )
+    assert decision.action == "confirm"
+    assert decision.risk_level == 2

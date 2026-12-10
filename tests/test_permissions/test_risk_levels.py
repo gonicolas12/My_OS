@@ -6,6 +6,8 @@ from __future__ import annotations
 import pytest
 
 from permissions.risk_levels import (
+    COMPUTER_TOOLS,
+    CONTENT_TOOLS,
     HOME_SENSITIVE_SUBPATHS,
     SYSTEM_SENSITIVE_ROOTS,
     TOOL_RISK_LEVELS,
@@ -41,6 +43,15 @@ def test_lectures_sont_niveau_0() -> None:
 
 def test_suppression_est_au_moins_niveau_2() -> None:
     assert TOOL_RISK_LEVELS["delete_file"] >= 2
+
+
+def test_outils_de_contenu_sont_des_lectures_declarees() -> None:
+    # Ils suspendent les grants de la requête après eux : la lecture d'un fichier
+    # en fait partie, et aucun outil de l'écran (session accordée à part).
+    assert "read_file" in CONTENT_TOOLS
+    assert CONTENT_TOOLS <= set(TOOL_RISK_LEVELS)
+    assert all(TOOL_RISK_LEVELS[name] == 0 for name in CONTENT_TOOLS)
+    assert not CONTENT_TOOLS & COMPUTER_TOOLS
 
 
 @pytest.mark.parametrize(

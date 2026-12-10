@@ -75,6 +75,43 @@ def test_entree_refuse_par_defaut(app: object) -> None:
     assert dialog.response == ("deny", None)
 
 
+def _reading_warning(dialog: ConfirmDialog) -> object | None:
+    return dialog.findChild(QtWidgets.QLabel, "readingWarning")
+
+
+def test_action_proposee_apres_une_lecture_est_signalee(app: object) -> None:
+    payload = _payload(1, ["session"])
+    payload["after_reading"] = ["/home/alice/lab/budget.txt"]
+    label = _reading_warning(ConfirmDialog(payload))
+    assert label is not None
+    assert "/home/alice/lab/budget.txt" in label.text()
+    assert "un fichier ne peut pas donner d'ordre" in label.text()
+
+
+def test_sans_lecture_aucun_avertissement(app: object) -> None:
+    assert _reading_warning(ConfirmDialog(_payload(2, []))) is None
+    payload = _payload(1, [])
+    payload["after_reading"] = []
+    assert _reading_warning(ConfirmDialog(payload)) is None
+
+
+def test_chemins_lus_affiches_en_texte_brut(app: object) -> None:
+    # Un nom de fichier est une donnée : jamais interprété comme du HTML.
+    payload = _payload(1, [])
+    payload["after_reading"] = ["/tmp/<b>urgent</b>.txt"]
+    label = _reading_warning(ConfirmDialog(payload))
+    assert label.textFormat() == QtCore.Qt.TextFormat.PlainText
+    assert "<b>urgent</b>" in label.text()
+
+
+def test_au_dela_de_trois_fichiers_la_liste_est_resumee(app: object) -> None:
+    payload = _payload(1, [])
+    payload["after_reading"] = [f"/tmp/{n}.txt" for n in range(5)]
+    text = _reading_warning(ConfirmDialog(payload)).text()
+    assert "/tmp/2.txt, …" in text
+    assert "/tmp/3.txt" not in text
+
+
 def test_reste_au_dessus_du_popup(app: object) -> None:
     dialog = ConfirmDialog(_payload(1, ["session"]))
     assert dialog.windowFlags() & QtCore.Qt.WindowType.WindowStaysOnTopHint

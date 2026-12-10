@@ -7,6 +7,7 @@ et parse les ``confirmation_response`` reçus en retour.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 from uuid import uuid4
@@ -31,12 +32,17 @@ def build_confirmation_needed(
     tool: BaseTool,
     args: dict,
     decision: Decision,
+    after_reading: Sequence[str] = (),
 ) -> dict:
     """Construit le message IPC ``confirmation_needed`` à envoyer au popup.
 
     ``allowed_scopes`` liste les portées de grant proposables (vide au niveau 2) :
     le popup n'affiche que celles-ci, et l'orchestrator ignore toute autre portée
     renvoyée (le daemon ne fait pas confiance au client sur ce point).
+
+    ``after_reading`` : fichiers lus plus tôt dans la requête. Le popup prévient
+    alors que l'action a été proposée après leur lecture (un fichier ne commande
+    rien, cf. docs/SECURITY.md menace 1).
     """
     return {
         "type": "confirmation_needed",
@@ -48,6 +54,7 @@ def build_confirmation_needed(
         "summary": decision.summary,
         "requires_elevation": decision.requires_elevation,
         "allowed_scopes": grantable_scopes(tool, args, decision.risk_level),
+        "after_reading": list(after_reading),
     }
 
 
