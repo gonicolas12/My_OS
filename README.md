@@ -22,7 +22,7 @@ My_OS is the follow-up to [My_AI](https://github.com/gonicolas12/My_AI): from an
 *application* that talks to the PC to a *system* in which the AI is resident and deeply
 integrated.
 
-> **Project status: v1.12 released ([download](https://github.com/gonicolas12/My_OS/releases/tag/v1.12)), validated in a VM. New: a security update of the ISO — its packages are those of December 7 (OpenSSL, xz, libffi, expat, Pango and the Linux kernel up to date, Ollama 0.40.21). Like v1.11, it listens to nothing on the network. The ISOs v1.0 to v1.10 ran an SSH server inherited from Arch's installation medium: with the live password, anyone on the same local network could become root, so use v1.12. It keeps everything from v1.10: stopping computer control (Esc or ■) also cuts the typing already in progress, a first boot that copes without network, a cheaper cloud mode (prompt caching) with Claude Sonnet 5.5, Qt's standard menus in My_OS's language, English and French (🌐 button), and computer control — the local model sees the screen and acts with the mouse and keyboard, with glowing edges and a stop bar (X11 session).** The five milestones (foundation →
+> **Project status: v1.12 released ([download](https://github.com/gonicolas12/My_OS/releases/tag/v1.12)), validated in a VM. New: a security update of the ISO — its packages are those of December 7 (OpenSSL, xz, libffi, expat, Pango and the Linux kernel up to date, Ollama 0.40.21), and hidden orders in a file no longer ride on an earlier approval: once My_OS has read a file, every action is asked again, naming the file. Like v1.11, it listens to nothing on the network. The ISOs v1.0 to v1.10 ran an SSH server inherited from Arch's installation medium: with the live password, anyone on the same local network could become root, so use v1.12. It keeps everything from v1.10: stopping computer control (Esc or ■) also cuts the typing already in progress, a first boot that copes without network, a cheaper cloud mode (prompt caching) with Claude Sonnet 5.5, Qt's standard menus in My_OS's language, English and French (🌐 button), and computer control — the local model sees the screen and acts with the mouse and keyboard, with glowing edges and a stop bar (X11 session).** The five milestones (foundation →
 > files/permissions → system control → cloud router → packaging) are complete, and the
 > ISO was tested end to end in a VM (BIOS and UEFI) in October 2026: permissions,
 > confirmations, polkit elevation, settings, local model, computer control, both
@@ -428,8 +428,11 @@ goes through the single choke point `permissions/policy_engine.py`.
   security update of the ISO: the packages of the Arch snapshot of December 7
   (OpenSSL 4.1.1 and 3.5.10, xz 5.8.5, libffi 3.8.3, expat 2.11.0, Pango 1.59.0, Linux
   7.3.7, PySide6 6.12.1, Ollama 0.40.21), 59 packages updated out of 752, none added
-  or removed; measured against v1.11 on a CPU (no difference attributable to the
-  ISO); validated in a VM in both languages.
+  or removed; hidden orders in a file no longer ride on an earlier approval (once a
+  file is read, every action is asked again, naming the file; its content reaches the
+  model between a header and an end line that mark it as data); measured against
+  v1.11 on a CPU (no difference attributable to the ISO); validated in a VM in both
+  languages.
 
 **Still to prove:** real hardware (Wi-Fi drivers, backlight, graphics cards) — feedback
 welcome in the [issues](https://github.com/gonicolas12/My_OS/issues).
