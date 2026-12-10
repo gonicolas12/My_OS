@@ -23,7 +23,7 @@ My_OS est la suite logique de [My_AI](https://github.com/gonicolas12/My_AI) : on
 d'une *application* qui parle au PC à un *système* dans lequel l'IA est résidente et
 profondément intégrée.
 
-> **État du projet : v1.11 publiée ([télécharger](https://github.com/gonicolas12/My_OS/releases/tag/v1.11)), validée en VM ; nouveauté : une version de sécurité de l'ISO — elle n'écoute plus rien sur le réseau. Les ISO v1.0 à v1.10 lançaient un serveur SSH hérité du support d'installation d'Arch : avec le mot de passe live, n'importe qui sur le même réseau local pouvait devenir root ; utilisez la v1.11. Ses paquets sont ceux du 29 novembre (Tesseract, GLib, zstd, Qt et noyau Linux à jour). Elle garde tout de la v1.10 : l'arrêt du contrôle de l'ordinateur (Échap ou ■) coupe aussi la frappe déjà lancée, un premier démarrage qui se passe du réseau, un mode cloud moins cher (cache de prompt) avec Claude Sonnet 5.5, les menus standard de Qt dans la langue de My_OS, le français et l'anglais (bouton 🌐), et le contrôle de l'ordinateur — le modèle local voit l'écran et agit à la souris et au clavier, avec des bords lumineux et une barre d'arrêt (session X11).** Les cinq jalons (socle →
+> **État du projet : v1.12 publiée ([télécharger](https://github.com/gonicolas12/My_OS/releases/tag/v1.12)), validée en VM ; nouveauté : une mise à jour de sécurité de l'ISO — ses paquets sont ceux du 7 décembre (OpenSSL, xz, libffi, expat, Pango et noyau Linux à jour, Ollama 0.40.21) — et un ordre caché dans un fichier ne profite plus d'une autorisation donnée avant : dès que My_OS a lu un fichier, chaque action est redemandée, en nommant le fichier. Comme la v1.11, elle n'écoute rien sur le réseau. Les ISO v1.0 à v1.10 lançaient un serveur SSH hérité du support d'installation d'Arch : avec le mot de passe live, n'importe qui sur le même réseau local pouvait devenir root ; utilisez la v1.12. Elle garde tout de la v1.10 : l'arrêt du contrôle de l'ordinateur (Échap ou ■) coupe aussi la frappe déjà lancée, un premier démarrage qui se passe du réseau, un mode cloud moins cher (cache de prompt) avec Claude Sonnet 5.5, les menus standard de Qt dans la langue de My_OS, le français et l'anglais (bouton 🌐), et le contrôle de l'ordinateur — le modèle local voit l'écran et agit à la souris et au clavier, avec des bords lumineux et une barre d'arrêt (session X11).** Les cinq jalons (socle →
 > fichiers/permissions → pilotage système → routeur cloud → packaging) sont terminés, et
 > l'ISO a été testée de bout en bout en VM (BIOS et UEFI) en octobre 2026 : permissions,
 > confirmations, élévation polkit, réglages, modèle local, contrôle de l'ordinateur, les
@@ -197,7 +197,7 @@ Deux voies. Détails complets dans **[docs/INSTALLATION.md](docs/INSTALLATION.md
 ### a) Via l'ISO live (le plus simple)
 
 Une ISO bootable (base Arch + Xfce/X11) embarque My_OS prêt à l'emploi :
-**[télécharger l'ISO de la v1.11](https://github.com/gonicolas12/My_OS/releases/tag/v1.11)**
+**[télécharger l'ISO de la v1.12](https://github.com/gonicolas12/My_OS/releases/tag/v1.12)**
 (avec son fichier `.sha256`). Pour la construire vous-même, le profil
 [archiso](https://wiki.archlinux.org/title/Archiso) et le script de build sont dans
 [`packaging/`](packaging/) (`./packaging/build_iso.sh` sur un hôte Arch, sans root depuis
@@ -431,6 +431,15 @@ par le point de passage unique `permissions/policy_engine.py`.
   qu'il a produite, et les paquets de l'instantané Arch du 29 novembre (Tesseract
   5.5.5, GLib 2.90.2, zstd 1.6.0, Qt 6.12.1, Linux 7.3.6, Ollama 0.40.18) ; validée
   en VM dans les deux langues.
+- [x] **v1.12 publiée** : [release GitHub](https://github.com/gonicolas12/My_OS/releases/tag/v1.12),
+  mise à jour de sécurité de l'ISO : les paquets de l'instantané Arch du 7 décembre
+  (OpenSSL 4.1.1 et 3.5.10, xz 5.8.5, libffi 3.8.3, expat 2.11.0, Pango 1.59.0, Linux
+  7.3.7, PySide6 6.12.1, Ollama 0.40.21), 59 paquets mis à jour sur 752, aucun ajouté
+  ni retiré ; un ordre caché dans un fichier ne profite plus d'une autorisation donnée
+  avant (après la lecture d'un fichier, chaque action est redemandée en nommant le
+  fichier ; son contenu arrive au modèle entre une ligne de tête et une ligne de fin
+  qui le désignent comme une donnée) ; mesurée contre la v1.11 sur processeur (aucun
+  écart attribuable à l'ISO) ; validée en VM dans les deux langues.
 
 **Encore à éprouver :** matériel réel (pilotes Wi-Fi, rétroéclairage, cartes graphiques)
 — retours bienvenus dans les [issues](https://github.com/gonicolas12/My_OS/issues).
