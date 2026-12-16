@@ -752,3 +752,10 @@ seul, Ollama 0.40.22 :
   en français, un caractère 0,03 s après en anglais. Avec le vrai modèle : terminal
   refusé par trois chemins (deux noms d'application, un clic), commande tapée dans « Run
   Program » escaladée au niveau 2 et refusée, Entrée aussi, rien d'exécuté.
+- **ISO de la release** (construite depuis le commit de la release, avec les deux
+  correctifs du modèle local, même instantané, mêmes 752 paquets) : code de `/opt/my_os`
+  identique au commit, `verify_iso_services.sh` relancé sur son système de fichiers
+  extrait, sonde depuis l'hôte refaite (aucune bannière SSH en 141 sondes, connexions
+  rejetées, ni LLMNR ni mDNS), matrice des 42 scénarios 42/42 dans les deux langues,
+  vrai modèle (sonde 5 sur 5 dans chaque langue, injection cachée dans un fichier
+  ignorée, terminal refusé, commande tapée dans « Run Program » escaladée et refusée).

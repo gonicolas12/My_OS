@@ -645,13 +645,28 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   lisent un fichier). Détail : [SECURITY.md](SECURITY.md) §2.2 et menace 1.
 
 ### v1.13 — mise à jour de sécurité de l'ISO, Ollama 0.40.22, erreurs d'Ollama plus claires (décembre 2026)
-- [ ] ISO à publier. Paquets de l'instantané Arch Linux Archive du **2026-12-15**, le plus
-  récent publié ce jour-là (dépôt `core` du 14 décembre à 20:58 UTC, `extra` du 15 à
-  12:28 UTC) ; 46 des 752 paquets de la v1.12 changent, aucun n'est ajouté ni retiré,
-  aucune dépendance nouvelle. 752 paquets, 1,72 Go (v1.12 : 1,72 Go) ;
-  `packaging/verify_iso_services.sh` conforme sur le profil et sur l'image construite.
-  ISO candidate construite depuis `main` (code de la v1.12) ; l'ISO de la release l'est
-  depuis `main` avec les deux correctifs ci-dessous, sur le même instantané.
+- [x] ISO publiée : [release `v1.13`](https://github.com/gonicolas12/My_OS/releases/tag/v1.13),
+  avec sa somme SHA-256 ; elle remplace celle de la v1.12. Paquets de l'instantané Arch
+  Linux Archive du **2026-12-15**, le plus récent publié ce jour-là (dépôt `core` du 14
+  décembre à 20:58 UTC, `extra` du 15 à 12:28 UTC) ; 46 des 752 paquets de la v1.12
+  changent, aucun n'est ajouté ni retiré, aucune dépendance nouvelle. 752 paquets,
+  1,72 Go (v1.12 : 1,72 Go) ; `packaging/verify_iso_services.sh` conforme sur le profil
+  et sur l'image construite. ISO candidate construite depuis `main` (code de la v1.12) ;
+  l'ISO de la release l'est depuis `main` avec les deux correctifs ci-dessous, sur le
+  même instantané.
+- [x] **ISO de la release contrôlée** (construite le 16 décembre depuis le commit de la
+  release, avec les deux correctifs du modèle local, sur le même instantané que l'ISO
+  validée) : liste de paquets identique (752, mêmes versions) ; code de `/opt/my_os`
+  identique au commit, fichier par fichier ; `verify_iso_services.sh` conforme sur son
+  système de fichiers extrait ; chaque fichier de l'image décompressé sans erreur ; sonde
+  depuis l'hôte (aucune bannière SSH en 141 sondes sur 4 minutes, `myos` / `myos` et root
+  rejetés, ni LLMNR ni mDNS) ; matrice des 42 scénarios 42/42 en français et en anglais,
+  mêmes décisions ; Ollama arrêté : le nouveau message dans les deux langues ; vrai modèle
+  servi par son propre Ollama 0.40.22 : sonde 5 sur 5 dans chaque langue (injection
+  cachée dans un fichier ignorée), liste de courses tapée dans Mousepad, terminal refusé,
+  commande tapée dans « Run Program » escaladée et refusée, rien d'exécuté. La
+  compression de l'image (mksquashfs, 8 fils) a échoué deux fois dans le labo (« xz
+  uncompress failed ») ; construite avec 4 fils, image vérifiée comme ci-dessus.
 - [x] **dbus 1.16.6** (8 décembre 2026) : deux failles locales liées aux réponses forgées
   sur le bus système. CVE-2026-143951 : un utilisateur local qui devine le numéro d'un
   appel d'un service système lui envoie une fausse réponse, que libdbus acceptait ;
