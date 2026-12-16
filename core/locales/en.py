@@ -93,6 +93,14 @@ MESSAGES: dict[str, str] = {
         "unreadable answer (malformed tool call, twice in a row): rephrase or split "
         "the request"
     ),
+    "réponse interrompue (flux d'Ollama arrêté avant la fin) : réessayez ; si cela "
+    "se répète, voyez le journal d'Ollama (journalctl -u ollama)": (
+        "interrupted answer (Ollama's stream stopped before the end): try again; if "
+        "it keeps happening, check Ollama's log (journalctl -u ollama)"
+    ),
+    "[réponse interrompue, nouvelle demande au modèle]": (
+        "[answer interrupted, asking the model again]"
+    ),
     "[résultat déjà exploité, retiré pour tenir dans la fenêtre de contexte]": (
         "[result already used, removed to fit in the context window]"
     ),

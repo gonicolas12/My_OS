@@ -19,6 +19,7 @@ from models.local_llm import (
     DEFAULT_HOST,
     DEFAULT_NUM_CTX,
     FILE_TOOLS_SCHEMA,
+    IncompleteResponse,
     OllamaClient,
     _ollama_host,
 )
@@ -46,8 +47,16 @@ def _chunk(
     )
 
 
+def _done() -> SimpleNamespace:
+    """Dernier fragment d'un flux complet (``done``), comme Ollama l'envoie."""
+    return SimpleNamespace(
+        message=SimpleNamespace(content="", tool_calls=None), done=True
+    )
+
+
 class _FakeClient:
-    """Client Ollama factice : ``chat`` renvoie une suite de fragments (stream)."""
+    """Client Ollama factice : ``chat`` renvoie une suite de fragments (stream),
+    terminée par le fragment ``done``."""
 
     def __init__(self, chunks: list[SimpleNamespace]) -> None:
         self._chunks = chunks
@@ -55,7 +64,7 @@ class _FakeClient:
 
     def chat(self, **kwargs: Any) -> list[SimpleNamespace]:
         self.last_kwargs = kwargs
-        return self._chunks
+        return [*self._chunks, _done()]
 
 
 def test_adresse_par_defaut_127_0_0_1(monkeypatch) -> None:
@@ -181,7 +190,7 @@ def test_daemon_transmet_la_fenetre_de_la_config(monkeypatch) -> None:
 
         def chat(self, **kwargs: Any) -> list[SimpleNamespace]:
             received.update(kwargs)
-            return [_chunk(content="ok")]
+            return [_chunk(content="ok"), _done()]
 
     monkeypatch.setitem(sys.modules, "ollama", SimpleNamespace(Client=_Client))
     model = _build_model(ModelConfig(backend="ollama", num_ctx=8192, keep_alive="30m"))
@@ -577,3 +586,357 @@ def test_modele_absent_jusqu_au_popup_en_anglais(no_firstrun, tmp_path) -> None:
         "the local model qwen3.5:4b is not installed. To install it (network "
         "required), run in a terminal:\nollama pull qwen3.5:4b"
     )
+
+
+# ---- flux d'Ollama terminé sans ``done`` (réponse incomplète) -----------------------
+
+_INCOMPLETE_MARK = "\n\n[réponse interrompue, nouvelle demande au modèle]\n\n"
+_LIB_MESSAGE = "Response stream ended without a final done record"
+
+
+class _Streams:
+    """Ollama factice : chaque appel à ``chat`` renvoie le flux suivant (liste de
+    fragments, ou générateur pour un flux qui lève en cours de lecture)."""
+
+    def __init__(self, *streams: Any) -> None:
+        self.streams = list(streams)
+        self.calls: list[dict[str, Any]] = []
+
+    def chat(self, **kwargs: Any) -> Any:
+        self.calls.append(kwargs)
+        return self.streams.pop(0)
+
+
+class _LibResponseError(Exception):
+    """Comme ``ollama.ResponseError`` : message dans ``error``, code HTTP dans
+    ``status_code`` (-1 sans réponse HTTP d'erreur)."""
+
+    def __init__(self, error: str, status_code: int = -1) -> None:
+        super().__init__(error)
+        self.error = error
+        self.status_code = status_code
+
+
+def _raising_stream(error: Exception, *chunks: SimpleNamespace) -> Any:
+    """Flux qui rend ``chunks`` puis lève ``error`` (lib ``ollama`` après 0.6.5)."""
+    yield from chunks
+    raise error
+
+
+def _respond(fake: _Streams) -> tuple[Any, list[str]]:
+    tokens: list[str] = []
+    plan = OllamaClient(client=fake).respond(_history("liste /tmp"), tokens.append)
+    return plan, tokens
+
+
+def test_flux_complet_inchange() -> None:
+    fake = _Streams([_chunk(content="Bonjour"), _done()])
+    plan, tokens = _respond(fake)
+    assert plan.narration == "Bonjour" and plan.tool_calls == []
+    assert tokens == ["Bonjour"]
+    assert len(fake.calls) == 1
+
+
+def test_flux_sans_done_apres_du_texte_redemande_une_fois() -> None:
+    fake = _Streams(
+        [_chunk(content="Je vais lister "), _chunk(content="les fich")],
+        [_chunk(content="Voici les fichiers."), _done()],
+    )
+    plan, tokens = _respond(fake)
+    assert plan.narration == "Voici les fichiers."
+    assert len(fake.calls) == 2
+    note = fake.calls[1]["messages"][-1]
+    assert note["role"] == "user" and "n'a pas pu être lue" in note["content"]
+    assert len(fake.calls[0]["messages"]) + 1 == len(fake.calls[1]["messages"])
+    # Le texte déjà affiché reste, séparé de la nouvelle réponse par une mention.
+    assert "".join(tokens) == (
+        "Je vais lister les fich" + _INCOMPLETE_MARK + "Voici les fichiers."
+    )
+
+
+def test_flux_vide_sans_done_redemande_sans_mention() -> None:
+    fake = _Streams([], [_chunk(tool_calls=[("list_dir", {"path": "/tmp"})]), _done()])
+    plan, tokens = _respond(fake)
+    assert [call.tool for call in plan.tool_calls] == ["list_dir"]
+    assert len(fake.calls) == 2
+    assert tokens == []
+
+
+@pytest.mark.parametrize("first", [[_chunk(content="Je vais")], []])
+def test_flux_sans_done_deux_fois_signale(first: list[SimpleNamespace]) -> None:
+    fake = _Streams(first, [])
+    with pytest.raises(IncompleteResponse, match="interrompue"):
+        _respond(fake)
+    assert len(fake.calls) == 2
+
+
+def test_appels_d_outils_d_un_flux_coupe_jamais_executes() -> None:
+    fake = _Streams(
+        [_chunk(tool_calls=[("delete_file", {"path": "/tmp/x"})])],
+        [_chunk(content="Rien à supprimer."), _done()],
+    )
+    plan, _tokens = _respond(fake)
+    assert plan.tool_calls == [] and plan.narration == "Rien à supprimer."
+
+
+def _lib_errors() -> list[Exception]:
+    errors: list[Exception] = [_LibResponseError(_LIB_MESSAGE)]
+    try:
+        import ollama  # pylint: disable=import-outside-toplevel
+    except ImportError:
+        return errors
+    return [*errors, ollama.ResponseError(_LIB_MESSAGE)]
+
+
+@pytest.mark.parametrize("error", _lib_errors(), ids=lambda e: type(e).__name__)
+def test_erreur_de_la_lib_ollama_meme_chemin(error: Exception) -> None:
+    # Le futur client Python lève lui-même ResponseError pour un flux sans ``done``.
+    fake = _Streams(
+        _raising_stream(error, _chunk(content="Je vais")),
+        [_chunk(content="C'est fait."), _done()],
+    )
+    plan, tokens = _respond(fake)
+    assert plan.narration == "C'est fait."
+    assert "".join(tokens) == "Je vais" + _INCOMPLETE_MARK + "C'est fait."
+    fake = _Streams(_raising_stream(error), _raising_stream(error))
+    with pytest.raises(IncompleteResponse) as raised:
+        _respond(fake)
+    assert raised.value.__cause__ is error
+
+
+def test_autre_erreur_en_lisant_le_flux_inchangee() -> None:
+    busy = _LibResponseError("server busy", 503)
+    fake = _Streams(_raising_stream(busy, _chunk(content="Je")))
+    with pytest.raises(_LibResponseError):
+        _respond(fake)
+    assert len(fake.calls) == 1
+
+
+# Coupures réelles, mesurées avec Ollama 0.40.22 (décembre 2026) : Ollama arrêté en
+# pleine réponse ferme la connexion ; llama-server tué envoie une erreur dans le flux.
+_CUT = "peer closed connection without sending complete message body (incomplete chunked read)"
+_RUNNER_DIED = "an error was encountered while running the model: unexpected EOF"
+
+
+def _transport_cuts() -> list[Exception]:
+    httpx = pytest.importorskip("httpx")
+    return [
+        httpx.RemoteProtocolError(_CUT),
+        httpx.ReadError("Connection reset by peer"),
+    ]
+
+
+def _runner_errors() -> list[Exception]:
+    errors: list[Exception] = [_LibResponseError(_RUNNER_DIED)]
+    try:
+        import ollama  # pylint: disable=import-outside-toplevel
+    except ImportError:
+        return errors
+    return [*errors, ollama.ResponseError(_RUNNER_DIED)]
+
+
+@pytest.mark.parametrize("index", [0, 1], ids=["RemoteProtocolError", "ReadError"])
+def test_connexion_coupee_en_plein_flux_meme_chemin(index: int) -> None:
+    # Ollama arrêté ou planté en pleine réponse : connexion fermée avant ``done``.
+    cut = _transport_cuts()[index]
+    fake = _Streams(
+        _raising_stream(
+            cut,
+            _chunk(content="Je vais"),
+            _chunk(tool_calls=[("delete_file", {"path": "/tmp/x"})]),
+        ),
+        [_chunk(content="C'est fait."), _done()],
+    )
+    plan, tokens = _respond(fake)
+    assert plan.narration == "C'est fait." and plan.tool_calls == []
+    assert "".join(tokens) == "Je vais" + _INCOMPLETE_MARK + "C'est fait."
+    assert len(fake.calls) == 2
+
+
+@pytest.mark.parametrize("error", _runner_errors(), ids=lambda e: type(e).__name__)
+def test_erreur_envoyee_dans_le_flux_meme_chemin(error: Exception) -> None:
+    # llama-server mort en pleine génération : Ollama envoie l'erreur dans le flux
+    # (sans code HTTP) et reste joignable ; la nouvelle demande recharge le modèle.
+    fake = _Streams(
+        _raising_stream(error, _chunk(content="Je vais")),
+        [_chunk(content="C'est fait."), _done()],
+    )
+    plan, tokens = _respond(fake)
+    assert plan.narration == "C'est fait."
+    assert "".join(tokens) == "Je vais" + _INCOMPLETE_MARK + "C'est fait."
+
+
+@pytest.mark.parametrize("refused", ["httpx", "builtin"])
+def test_ollama_arrete_pendant_la_nouvelle_demande(refused: str) -> None:
+    # ``systemctl stop ollama`` en pleine réponse : la connexion est coupée, puis la
+    # nouvelle demande est refusée. L'erreur reste celle de la réponse interrompue.
+    httpx = pytest.importorskip("httpx")
+    error = (
+        httpx.ConnectError("[Errno 111] Connection refused")
+        if refused == "httpx"
+        else ConnectionError("Failed to connect to Ollama.")
+    )
+    fake = _Streams(
+        _raising_stream(httpx.RemoteProtocolError(_CUT), _chunk(content="Je")),
+        _raising_stream(error),
+    )
+    with pytest.raises(IncompleteResponse, match="interrompue") as raised:
+        _respond(fake)
+    assert raised.value.__cause__ is error
+    assert len(fake.calls) == 2
+
+
+@pytest.mark.parametrize("index", [0, 1], ids=["RemoteProtocolError", "ReadError"])
+def test_connexion_coupee_apres_done_reponse_gardee(index: int) -> None:
+    # Vu en VM : Ollama arrêté juste après sa réponse, ``done`` reçu mais pas la fin
+    # du flux HTTP. La réponse est entière : gardée telle quelle, sans relance.
+    fake = _Streams(
+        _raising_stream(
+            _transport_cuts()[index],
+            _chunk(content="Hello! How can I help you today?"),
+            _chunk(tool_calls=[("list_dir", {"path": "/tmp"})]),
+            _done(),
+        )
+    )
+    plan, tokens = _respond(fake)
+    assert plan.narration == "Hello! How can I help you today?"
+    assert [c.tool for c in plan.tool_calls] == ["list_dir"]
+    assert "".join(tokens) == "Hello! How can I help you today?"
+    assert len(fake.calls) == 1
+
+
+def test_autre_erreur_apres_done_inchangee() -> None:
+    # Seules les coupures sont pardonnées après ``done`` : une autre erreur remonte.
+    fake = _Streams(_raising_stream(ValueError("bug"), _chunk(content="Oui."), _done()))
+    with pytest.raises(ValueError, match="bug"):
+        _respond(fake)
+
+
+def test_coupure_journalisee_sans_le_texte_du_modele(caplog) -> None:
+    # Le journal du daemon dit la nature de la coupure, jamais le message d'Ollama :
+    # une erreur du flux peut citer la réponse du modèle (donc un contenu lu).
+    leaked = "error parsing tool call: raw='contenu secret du fichier'"
+    fake = _Streams(
+        _raising_stream(_LibResponseError(leaked), _chunk(content="Je")),
+        _raising_stream(_LibResponseError(leaked)),
+    )
+    with (
+        caplog.at_level("WARNING", logger="myosd.ollama"),
+        pytest.raises(IncompleteResponse),
+    ):
+        _respond(fake)
+    logged = [r.getMessage() for r in caplog.records if r.name == "myosd.ollama"]
+    assert logged == [
+        "réponse d'Ollama interrompue (_LibResponseError -1) : nouvelle demande au modèle",
+        "nouvelle demande au modèle interrompue (_LibResponseError -1)",
+    ]
+    assert "secret" not in caplog.text
+
+
+def test_ollama_absent_des_la_demande_inchange() -> None:
+    # Connexion refusée dès la demande : pas une réponse interrompue, pas de relance.
+    httpx = pytest.importorskip("httpx")
+    refused = httpx.ConnectError("[Errno 111] Connection refused")
+    fake = _Streams(_raising_stream(refused))
+    with pytest.raises(httpx.ConnectError):
+        _respond(fake)
+    assert len(fake.calls) == 1
+
+
+def test_erreur_http_n_est_pas_une_coupure() -> None:
+    # Une erreur rendue avec un code HTTP (avant le flux) garde son chemin, même si
+    # son texte ressemble à celui d'une panne de llama-server.
+    fake = _Streams(_raising_stream(_LibResponseError(_RUNNER_DIED, 500)))
+    with pytest.raises(_LibResponseError):
+        _respond(fake)
+    assert len(fake.calls) == 1
+
+
+_POPUP_ERRORS = {
+    "fr": (
+        "échec du modèle : réponse interrompue (flux d'Ollama arrêté avant la fin) : "
+        "réessayez ; si cela se répète, voyez le journal d'Ollama (journalctl -u ollama)"
+    ),
+    "en": (
+        "model failure: interrupted answer (Ollama's stream stopped before the end): "
+        "try again; if it keeps happening, check Ollama's log (journalctl -u ollama)"
+    ),
+}
+
+
+@pytest.mark.parametrize("language", ["fr", "en"])
+def test_flux_coupe_deux_fois_jusqu_au_popup(tmp_path, language: str) -> None:
+    # Toute la chaîne : jamais un plan vide silencieux, l'erreur dans la langue de
+    # la requête, et l'appel d'outil du flux coupé jamais exécuté.
+    fake = _Streams(
+        [
+            _chunk(content="Je coupe"),
+            _chunk(tool_calls=[("set_wifi", {"enabled": False})]),
+        ],
+        [_chunk(content="Je")],
+    )
+    audit = AuditLog(tmp_path / "audit.db")
+    orch = Orchestrator(
+        model=OllamaClient(client=fake),
+        tools={},
+        grants=SessionGrants(),
+        audit=audit,
+        confirmation_provider=None,  # type: ignore[arg-type]
+    )
+    replies: list[dict] = []
+    orch.handle(
+        {"id": "m1", "content": "Coupe le Wi-Fi", "language": language}, replies.append
+    )
+    audit.close()
+    assert len(fake.calls) == 2
+    assert [r["type"] for r in replies if r["type"] != "token"] == ["error"]
+    assert replies[-1] == {
+        "type": "error",
+        "id": "m1",
+        "message": _POPUP_ERRORS[language],
+    }
+
+
+_RETRY_MARKS = {
+    "fr": "\n\n[réponse interrompue, nouvelle demande au modèle]\n\n",
+    "en": "\n\n[answer interrupted, asking the model again]\n\n",
+}
+
+
+@pytest.mark.parametrize("language", ["fr", "en"])
+def test_ollama_arrete_en_pleine_reponse_jusqu_au_popup(
+    tmp_path, language: str
+) -> None:
+    # ``systemctl stop ollama`` pendant la réponse : avant, le popup montrait l'erreur
+    # brute de httpx (« peer closed connection… »). Désormais la mention de la coupure,
+    # puis l'erreur traduite, et l'appel d'outil du flux coupé n'est jamais exécuté.
+    httpx = pytest.importorskip("httpx")
+    fake = _Streams(
+        _raising_stream(
+            httpx.RemoteProtocolError(_CUT),
+            _chunk(content="Je coupe"),
+            _chunk(tool_calls=[("set_wifi", {"enabled": False})]),
+        ),
+        _raising_stream(httpx.ConnectError("[Errno 111] Connection refused")),
+    )
+    audit = AuditLog(tmp_path / "audit.db")
+    orch = Orchestrator(
+        model=OllamaClient(client=fake),
+        tools={},
+        grants=SessionGrants(),
+        audit=audit,
+        confirmation_provider=None,  # type: ignore[arg-type]
+    )
+    replies: list[dict] = []
+    orch.handle(
+        {"id": "m1", "content": "Coupe le Wi-Fi", "language": language}, replies.append
+    )
+    audit.close()
+    tokens = "".join(r["text"] for r in replies if r["type"] == "token")
+    assert tokens == "Je coupe" + _RETRY_MARKS[language]
+    assert [r["type"] for r in replies if r["type"] != "token"] == ["error"]
+    assert replies[-1] == {
+        "type": "error",
+        "id": "m1",
+        "message": _POPUP_ERRORS[language],
+    }
