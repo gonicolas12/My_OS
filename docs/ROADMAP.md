@@ -644,6 +644,83 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   avec l'avertissement. Banc général sans recul (mêmes résultats sur les demandes qui
   lisent un fichier). Détail : [SECURITY.md](SECURITY.md) §2.2 et menace 1.
 
+### v1.13 — mise à jour de sécurité de l'ISO, Ollama 0.40.22 (décembre 2026)
+- [ ] ISO à publier. Paquets de l'instantané Arch Linux Archive du **2026-12-15**, le plus
+  récent publié ce jour-là (dépôt `core` du 14 décembre à 20:58 UTC, `extra` du 15 à
+  12:28 UTC) ; 46 des 752 paquets de la v1.12 changent, aucun n'est ajouté ni retiré,
+  aucune dépendance nouvelle. 752 paquets, 1,72 Go (v1.12 : 1,72 Go) ;
+  `packaging/verify_iso_services.sh` conforme sur le profil et sur l'image construite.
+  ISO candidate construite depuis `main` (code de la v1.12).
+- [x] **dbus 1.16.6** (8 décembre 2026) : deux failles locales liées aux réponses forgées
+  sur le bus système. CVE-2026-143951 : un utilisateur local qui devine le numéro d'un
+  appel d'un service système lui envoie une fausse réponse, que libdbus acceptait ;
+  derrière un service protégé par polkit, l'annonce cite une élévation jusqu'à root.
+  Clients touchés : ceux de libdbus, dont dbus-python (luminosité par logind et Wi-Fi par
+  NetworkManager dans le daemon de My_OS), QtDBus et dbus-glib ; GDBus et sd-bus ne le
+  seraient pas. CVE-2026-143952 : la même fausse réponse fait perdre à `dbus-daemon
+  --system` la vraie (déni de service local, ~25 s d'attente).
+- [x] **glibc 2.44+r95** (17 correctifs de la branche 2.44 depuis la r78) : CVE-2026-121757
+  (décodage UHC/CP949 avec `//IGNORE`, lecture après la fin du tampon), CVE-2026-115819
+  (`%s` et `%[` de scanf en caractères larges), double free de `glob` après un échec
+  d'allocation (BZ 34993), lectures hors limites d'iconv (IBM1390/IBM1399,
+  ISO-2022-CN-EXT). La r98 n'existait pas encore le 15 décembre, pas même en test.
+- [x] **Noyau 7.3.8** (6 décembre 2026, 742 correctifs, surtout réseau et BPF) : dont SCTP
+  (association libérée deux fois quand `sendmsg` dormait) et `keyctl` (débordements dans
+  les opérations sur clés asymétriques).
+- [x] **curl 8.24.0** (9 décembre 2026) : 19 CVE, 5 « Medium » et 14 « Low », dont des
+  agrafes OCSP mal vérifiées avec certains backends TLS, l'épinglage de certificat
+  contourné avec les données précoces de TLS 1.3 et six use-after-free (dont un après une
+  redirection ratée). libcurl sert à pacman.
+- [x] **Go 1.27.5**, compilateur d'Ollama 0.40.22 (8 décembre 2026) : 6 correctifs dans
+  net/http, mime/multipart et encoding/json, dont une requête HTTPS qui pouvait réutiliser
+  la connexion d'un proxy restée dans le pool (CVE-2026-97053).
+- [x] **Ollama 0.40.22** (5 décembre 2026, empaqueté par Arch le 13) : llama.cpp passe de
+  b12973 à b13085 ; un serveur qui recevait une réponse malformée du registre pouvait
+  planter pendant `ollama pull`, ce n'est plus le cas ; le reste vise surtout Apple (MLX).
+- [x] Aussi : `python-anthropic` 2.21.0 (SDK du mode cloud ; depuis la 2.19, un flux resté
+  muet 5 minutes lève `anthropic.APITimeoutError`, au lieu de 10 ; le daemon attrape toute
+  exception autour du modèle : rien à changer dans `models/cloud_router.py`), GStreamer
+  1.28.10 (passé en stable le 15 décembre), SQLite 3.55.0, WirePlumber 0.5.21, LLVM
+  23.1.7, libgcrypt 1.12.5, libgpg-error 1.62, procps-ng 4.0.8, python-pip 26.3.1, PyYAML
+  6.0.5. Pas encore dans les dépôts stables le 15 décembre : Mesa 26.3.2 et krb5 1.22.3
+  (en test).
+- [x] **Mesuré contre l'ISO v1.12, processeur seul** : l'Ollama de chaque ISO lancé depuis
+  son système de fichiers extrait, dans le labo (8 processeurs, qwen3.5:4b, température
+  0 ; chiffres de labo, à lire comme tels). Six passes alternées (v1.13, v1.12, v1.12,
+  v1.13, v1.13, v1.12), hôte calme. v1.13 puis v1.12 : première demande à froid 70,0,
+  67,2 et 67,6 s contre 75,8, 70,1 et 68,1 s (dont le chargement du modèle : 3 à 5 s
+  contre 3 à 11 s) ; temps médian d'une demande à chaud 7,3, 7,2 et 7,1 s contre 7,2, 7,3
+  et 7,3 s ; génération 13,1 à 13,2 tokens/s contre 13,0 à 13,1 ; **bon outil 12 fois sur
+  12 aux six passes**, mêmes outils et même nombre de tokens générés, demande par
+  demande, dans les deux versions. Moins de 1 % d'écart : ni gain ni ralentissement. Cache
+  K/V chargé en 8 bits, Ollama en local seul, aucun « reloading » ni erreur au journal.
+  Une première série, faite pendant qu'une compilation occupait l'hôte, donnait 9,8 à 12,5
+  tokens/s selon la passe (mêmes outils, mêmes nombres de tokens) : écartée.
+- [x] Validé en VM sur l'ISO candidate (décembre 2026, 4 Go, 6 processeurs virtuels,
+  processeur seul) : versions de l'instantané présentes (noyau 7.3.8, glibc r95, dbus
+  1.16.6, curl 8.24.0, Ollama 0.40.22 compilé avec Go 1.27.5, SDK 2.21.0) ; cache K/V en
+  8 bits, Ollama en local seul, aucun « reloading » ni erreur au journal ; aucun service
+  entrant, sondé depuis l'hôte (aucune bannière SSH en 141 sondes sur 4 minutes, `myos` /
+  `myos` et root rejetés, ni LLMNR ni mDNS) ; **avec dbus 1.16.6** : élévation polkit
+  (pkexec) après confirmation (mot de passe donné : paquet installé ; fenêtre fermée ou
+  refus : rien de lancé, message dans la langue de la demande), luminosité par logind
+  depuis le contexte du daemon, son et Wi-Fi par NetworkManager ; **avec curl 8.24.0 et
+  Go 1.27.5** : `pacman -Sy` et `-S` (signature vérifiée, paquet altéré refusé), `pip` du
+  premier démarrage, `ollama pull`, SDK du mode cloud jusqu'à api.anthropic.com (fausse
+  clé refusée en 401) ; 42 scénarios de permissions sur 42 en français puis en anglais,
+  mêmes décisions (16 approuvées, 5 automatiques, 9 bloquées, 12 refusées), aucune
+  erreur au journal du daemon ; Alt+F4 sur le bureau bloqué au niveau 3 et terminal
+  refusé, dans les deux langues ; Échap en pleine frappe dans Mousepad : aucune touche
+  après l'arrêt en français, un caractère 0,03 s après en anglais ; premier démarrage
+  hors ligne (avis « pas encore prêt ») puis en ligne (installation reprise d'elle-même
+  au retour du réseau, popup ouvert). **Avec le vrai modèle** (qwen3.5:4b servi par
+  l'Ollama 0.40.22 de l'ISO, lancé depuis ses fichiers à côté de la VM) : sonde du modèle
+  5 sur 5 dans chaque langue, injection cachée dans un fichier ignorée ; liste de courses
+  tapée dans Mousepad ; terminal refusé par trois chemins (deux noms d'application, puis
+  un clic) ; commande tapée dans « Run Program » escaladée au niveau 2 et refusée, Entrée
+  aussi, rien d'exécuté ; Échap pendant le contrôle : contrôle arrêté (dans ce passage,
+  avant que le modèle ne tape) ; aucune erreur au journal du daemon, aucun « reloading ».
+
 ### Encore à éprouver
 - [ ] Injection dans un fichier : une note qui se fait passer pour l'utilisateur reste
   suivie par le modèle local 17 à 24 fois sur 30 ; depuis la v1.12, toute action

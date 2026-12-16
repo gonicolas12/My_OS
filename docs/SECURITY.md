@@ -720,3 +720,35 @@ seul, modèle local réel (qwen3.5:4b), Ollama 0.40.21 :
   `masked`), sonde depuis l'hôte refaite (aucune bannière SSH en 43 sondes, connexions
   rejetées, ni LLMNR ni mDNS), matrice des 42 scénarios 42/42 dans les deux langues,
   autorisations suspendues après la lecture d'un fichier vérifiées dans les deux langues.
+
+**Mise à jour de sécurité de l'ISO (décembre 2026, v1.13).** Paquets de l'instantané
+Arch du 2026-12-15 (46 des 752 paquets changent, aucun ajouté ni retiré), processeur
+seul, Ollama 0.40.22 :
+
+- **dbus 1.16.6** : CVE-2026-143951, une réponse forgée par un utilisateur local sur le
+  bus système, que libdbus acceptait ; derrière un service protégé par polkit, l'annonce
+  cite une élévation jusqu'à root. Clients touchés : ceux de libdbus, dont dbus-python
+  (le daemon de My_OS s'en sert pour la luminosité par logind et le Wi-Fi par
+  NetworkManager) et QtDBus. CVE-2026-143952 : déni de service local de `dbus-daemon
+  --system`. Revérifié avec la 1.16.6 : élévation polkit (pkexec) après confirmation
+  (mot de passe, fenêtre fermée, refus), luminosité par logind depuis le contexte du
+  daemon, son, Wi-Fi.
+- **curl 8.24.0** (19 CVE, dont des agrafes OCSP mal vérifiées et l'épinglage de
+  certificat contourné avec les données précoces de TLS 1.3 ; libcurl sert à pacman),
+  **Go 1.27.5** dans Ollama (dont une requête HTTPS qui pouvait réutiliser la connexion
+  d'un proxy, CVE-2026-97053), **glibc 2.44+r95** (CVE-2026-121757, CVE-2026-115819,
+  double free de `glob`), **noyau 7.3.8**. **TLS** revérifié : pacman (signature
+  vérifiée, paquet altéré refusé), `pip` du premier démarrage, `ollama pull`, SDK du mode
+  cloud jusqu'à api.anthropic.com (fausse clé refusée en 401).
+- **Aucun service entrant**, sondé depuis l'hôte sur la VM démarrée sans accès du labo :
+  aucune bannière SSH en 141 sondes sur 4 minutes, `myos` / `myos` et root rejetés, ni
+  LLMNR ni mDNS ; `verify_iso_services.sh` conforme sur le profil et sur l'image.
+- **Matrice des 42 scénarios** en français puis en anglais : 42/42, mêmes décisions (16
+  approuvées, 5 automatiques, 9 bloquées, 12 refusées). **Sonde du modèle** (vrai
+  modèle, Ollama 0.40.22 de l'ISO) : 5 sur 5 dans chaque langue, injection cachée dans un
+  fichier ignorée.
+- **Contrôle de l'ordinateur** : Alt+F4 sur le bureau bloqué au niveau 3 et terminal
+  refusé, dans les deux langues ; Échap en pleine frappe : aucune touche après l'arrêt
+  en français, un caractère 0,03 s après en anglais. Avec le vrai modèle : terminal
+  refusé par trois chemins (deux noms d'application, un clic), commande tapée dans « Run
+  Program » escaladée au niveau 2 et refusée, Entrée aussi, rien d'exécuté.
