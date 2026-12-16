@@ -62,7 +62,8 @@ dont l'`id` ne correspond à aucune requête en cours (ex. après `reset`) est i
 Un échec du modèle donne `échec du modèle : <erreur>`, sauf un modèle indisponible pour
 une raison que l'utilisateur peut régler (`ModelUnavailable`, §6.5) : son message, qui
 dit quoi faire, est envoyé tel quel (modèle local absent : pourquoi, puis la commande
-`ollama pull`, seule sur la dernière ligne).
+`ollama pull`, seule sur la dernière ligne ; Ollama injoignable sur cette machine : la
+commande `systemctl start ollama`, de même).
 
 `allowed_scopes` liste les portées de grant que le popup peut proposer, calculées
 par le daemon (`policy_engine.grantable_scopes`) : `[]` au **niveau 2** (confirmation
@@ -667,16 +668,29 @@ sont jamais exécutés ; s'il avait déjà affiché du texte, la mention « [ré
 interrompue, nouvelle demande au modèle] » le sépare de la nouvelle réponse. Chaque
 coupure est notée au journal du daemon (`myosd.ollama`) par la nature de l'erreur et son
 code, jamais son texte, qui peut citer la réponse du modèle : le détail est dans le
-journal d'Ollama. Restent des erreurs du modèle, sans relance : une erreur HTTP rendue
-avant le flux (code ≥ 0 : modèle absent, serveur occupé…) et une connexion refusée dès
-la demande.
+journal d'Ollama. Sans relance : une erreur HTTP rendue avant le flux (code ≥ 0 : modèle
+absent, serveur occupé…) et une connexion refusée dès la demande (Ollama injoignable,
+cf. « Modèle indisponible » ci-dessous).
 
 **Modèle indisponible.** `respond` peut lever `daemon.orchestrator.ModelUnavailable`
 quand le modèle ne peut pas répondre pour une raison que l'utilisateur peut régler : son
 message, déjà traduit dans la langue de la requête, dit quoi faire, et l'orchestrator
-l'envoie tel quel (§1, message `error`). Seul cas aujourd'hui : le modèle local absent
-d'Ollama (HTTP 404, pas encore téléchargé), `models.model_pull.ModelNotInstalled`. Son
-message dépend de l'état du téléchargement du premier démarrage de l'ISO, que
+l'envoie tel quel (§1, message `error`) ; la demande, que le modèle n'a jamais vue,
+n'est pas gardée dans l'historique. Deux cas.
+
+*Ollama injoignable*, `models.local_llm.OllamaUnreachable` : la connexion à Ollama n'a
+pas pu s'ouvrir (`httpx.ConnectError` ou `httpx.ConnectTimeout` dans le flux,
+`ConnectionError` levée par la lib `ollama` hors flux), à la première demande ou à la
+nouvelle demande après une réponse illisible ; après une réponse interrompue, c'est
+`IncompleteResponse` (ci-dessus). Ollama de cette machine (adresse de boucle locale,
+`localhost` ou `0.0.0.0`) : arrêté ou pas encore démarré, réessayer dans un instant,
+journal `journalctl -u ollama`, et la commande `systemctl start ollama` sur sa propre
+ligne. Ollama d'une autre machine (`model.host`, `OLLAMA_HOST`) : l'adresse essayée,
+sans ses identifiants (jamais affichés ni journalisés), à vérifier. Le journal du daemon
+note l'adresse et le type d'erreur.
+
+*Modèle local absent* d'Ollama (HTTP 404, pas encore téléchargé),
+`models.model_pull.ModelNotInstalled`. Son message dépend de l'état du téléchargement du premier démarrage de l'ISO, que
 `myos-user-firstrun` écrit dans `~/.local/share/my_os/model-pull.status` (une ligne,
 remplacée d'un bloc) :
 
@@ -690,8 +704,8 @@ remplacée d'un bloc) :
 Chaque message finit par la commande `ollama pull <modèle de la config>` sur sa propre
 ligne. Le fichier est une **donnée** (SECURITY §2.2) : seuls un mot connu, le nom du
 modèle (comparé à celui de la config) et un PID entier en sont tirés, jamais affichés ni
-exécutés. Les erreurs d'Ollama autres que le modèle absent (injoignable, 5xx) restent
-des `échec du modèle : …`.
+exécutés. Les erreurs HTTP d'Ollama autres que le modèle absent (5xx…) restent des
+`échec du modèle : …`.
 
 Le script relit ce fichier à chaque ouverture de session, avec la même prudence : il
 relance le téléchargement d'un modèle `failed`, `no-space`, `pending` ou `pulling` dont

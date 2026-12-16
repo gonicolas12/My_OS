@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from core.config import ModelConfig
-from daemon.orchestrator import Orchestrator, ToolCall
+from daemon.orchestrator import ModelUnavailable, Orchestrator, ToolCall
 from models import model_pull
 from models.local_llm import (
     ALL_TOOLS_SCHEMA,
@@ -21,6 +21,8 @@ from models.local_llm import (
     FILE_TOOLS_SCHEMA,
     IncompleteResponse,
     OllamaClient,
+    OllamaUnreachable,
+    _is_local_address,
     _ollama_host,
 )
 from models.model_pull import ModelNotInstalled
@@ -549,7 +551,7 @@ def test_modele_absent_celui_de_la_config(no_firstrun) -> None:
         client.respond(_history("ping"))
 
 
-def test_autres_erreurs_d_ollama_inchangees(no_firstrun) -> None:
+def test_autres_erreurs_d_ollama_inchangees(no_firstrun, monkeypatch) -> None:
     class _Down:
         def chat(self, **_kwargs: Any) -> Any:
             raise ConnectionError("Failed to connect to Ollama")
@@ -558,7 +560,10 @@ def test_autres_erreurs_d_ollama_inchangees(no_firstrun) -> None:
         def chat(self, **_kwargs: Any) -> Any:
             raise _ResponseError("server busy", 503)
 
-    with pytest.raises(ConnectionError):
+    # Ollama injoignable (la lib ``ollama`` lève ConnectionError avant tout flux) :
+    # message traduit qui dit quoi faire, cf. test_ollama_arrete_avant_la_demande_*.
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    with pytest.raises(OllamaUnreachable, match="systemctl start ollama"):
         OllamaClient(client=_Down()).respond(_history("ping"))
     with pytest.raises(_ResponseError):
         OllamaClient(client=_Busy()).respond(_history("ping"))
@@ -833,14 +838,150 @@ def test_coupure_journalisee_sans_le_texte_du_modele(caplog) -> None:
     assert "secret" not in caplog.text
 
 
-def test_ollama_absent_des_la_demande_inchange() -> None:
-    # Connexion refusée dès la demande : pas une réponse interrompue, pas de relance.
+# ---- Ollama injoignable dès la demande (connexion refusée) --------------------------
+
+
+def _refusals() -> list[Exception]:
     httpx = pytest.importorskip("httpx")
-    refused = httpx.ConnectError("[Errno 111] Connection refused")
+    return [
+        httpx.ConnectError("[Errno 111] Connection refused"),
+        httpx.ConnectTimeout("timed out"),
+        ConnectionError("Failed to connect to Ollama."),  # lib ``ollama`` hors flux
+    ]
+
+
+_UNREACHABLE_LOCAL = {
+    "fr": (
+        "Ollama ne répond pas : le service qui fait tourner le modèle local est arrêté, "
+        "ou pas encore démarré. Réessayez dans un instant ; s'il reste arrêté, son "
+        "journal dit pourquoi (journalctl -u ollama). Pour le démarrer, lancez dans un "
+        "terminal :\nsystemctl start ollama"
+    ),
+    "en": (
+        "Ollama is not answering: the service that runs the local model is stopped, or "
+        "not started yet. Try again in a moment; if it stays stopped, its log says why "
+        "(journalctl -u ollama). To start it, run in a terminal:\nsystemctl start ollama"
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "index", [0, 1, 2], ids=["ConnectError", "ConnectTimeout", "builtin"]
+)
+def test_ollama_arrete_avant_la_demande_message_traduit(
+    monkeypatch, index: int
+) -> None:
+    # Ollama déjà arrêté : avant, « échec du modèle : [Errno 111] Connection refused ».
+    # Désormais un modèle indisponible (message tel quel), sans relance.
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    refused = _refusals()[index]
     fake = _Streams(_raising_stream(refused))
-    with pytest.raises(httpx.ConnectError):
+    with pytest.raises(OllamaUnreachable) as raised:
         _respond(fake)
+    assert isinstance(raised.value, ModelUnavailable)
+    assert str(raised.value) == _UNREACHABLE_LOCAL["fr"]
+    assert raised.value.__cause__ is refused
     assert len(fake.calls) == 1
+
+
+def test_ollama_d_une_autre_machine_adresse_sans_identifiants(
+    monkeypatch, caplog
+) -> None:
+    # Ollama ailleurs (model.host) : l'adresse essayée, jamais ses identifiants ; pas de
+    # systemctl, qui viserait cette machine.
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    httpx = pytest.importorskip("httpx")
+    fake = _Streams(
+        _raising_stream(httpx.ConnectError("[Errno 111] Connection refused"))
+    )
+    client = OllamaClient(client=fake, host="http://moi:secret@gpu.lan:11434")
+    with (
+        caplog.at_level("WARNING", logger="myosd.ollama"),
+        pytest.raises(OllamaUnreachable) as raised,
+    ):
+        client.respond(_history("liste /tmp"))
+    assert str(raised.value) == (
+        "Ollama ne répond pas à l'adresse http://gpu.lan:11434 (model.host de la "
+        "configuration, ou OLLAMA_HOST) : vérifiez qu'Ollama tourne à cette adresse et "
+        "qu'elle est joignable d'ici, puis réessayez"
+    )
+    assert "secret" not in caplog.text
+    assert "Ollama injoignable à http://gpu.lan:11434 (ConnectError)" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("address", "local"),
+    [
+        ("http://127.0.0.1:11434", True),
+        ("127.0.0.1:11434", True),
+        ("http://127.0.0.2", True),
+        ("localhost:11434", True),
+        ("http://u:p@localhost:11434", True),
+        ("http://[::1]:11434", True),
+        ("::1", True),
+        ("0.0.0.0:11434", True),
+        ("http://10.0.2.2:11602", False),
+        ("gpu.lan", False),
+        ("https://ollama.example.com/", False),
+        ("http://127.example.com:11434", False),
+    ],
+)
+def test_adresse_locale_ou_non(address: str, local: bool) -> None:
+    assert _is_local_address(address) is local
+
+
+def test_nouvelle_demande_refusee_apres_reponse_illisible(monkeypatch) -> None:
+    # Réponse illisible (rien de lisible, des tokens générés), puis Ollama arrêté avant
+    # la nouvelle demande : même message que dès la première.
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    httpx = pytest.importorskip("httpx")
+    unreadable = SimpleNamespace(
+        message=SimpleNamespace(content="", tool_calls=None), done=True, eval_count=800
+    )
+    fake = _Streams(
+        [unreadable],
+        _raising_stream(httpx.ConnectError("[Errno 111] Connection refused")),
+    )
+    with pytest.raises(OllamaUnreachable):
+        _respond(fake)
+    assert len(fake.calls) == 2
+
+
+@pytest.mark.parametrize("language", ["fr", "en"])
+def test_ollama_arrete_avant_la_demande_jusqu_au_popup(
+    monkeypatch, tmp_path, language: str
+) -> None:
+    # Toute la chaîne : message traduit tel quel (sans « échec du modèle : »), et la
+    # demande jamais vue du modèle n'est pas gardée : Ollama relancé, la suivante part
+    # seule.
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    httpx = pytest.importorskip("httpx")
+    fake = _Streams(
+        _raising_stream(httpx.ConnectError("[Errno 111] Connection refused")),
+        [_chunk(content="C'est fait."), _done()],
+    )
+    audit = AuditLog(tmp_path / "audit.db")
+    orch = Orchestrator(
+        model=OllamaClient(client=fake),
+        tools={},
+        grants=SessionGrants(),
+        audit=audit,
+        confirmation_provider=None,  # type: ignore[arg-type]
+    )
+    replies: list[dict] = []
+    orch.handle(
+        {"id": "m1", "content": "Coupe le Wi-Fi", "language": language}, replies.append
+    )
+    assert replies == [
+        {"type": "error", "id": "m1", "message": _UNREACHABLE_LOCAL[language]}
+    ]
+    orch.handle(
+        {"id": "m2", "content": "Monte le son", "language": language}, replies.append
+    )
+    audit.close()
+    sent = [m["content"] for m in fake.calls[-1]["messages"] if m["role"] == "user"]
+    assert not any("Wi-Fi" in content for content in sent)
+    assert any("Monte le son" in content for content in sent)
 
 
 def test_erreur_http_n_est_pas_une_coupure() -> None:
