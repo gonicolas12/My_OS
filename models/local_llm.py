@@ -26,6 +26,7 @@ le prompt d'origine, inchangé.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
@@ -34,7 +35,7 @@ from typing import TYPE_CHECKING, Any
 
 from core.i18n import N_, SUPPORTED_LANGUAGES, current_language, tr, translate
 from core.logger import get_logger
-from daemon.orchestrator import Plan, TokenCallback, ToolCall
+from daemon.orchestrator import ModelUnavailable, Plan, TokenCallback, ToolCall
 from models.model_pull import is_model_missing, model_not_installed
 from models.prompts import system_prompt
 
@@ -218,6 +219,26 @@ _INCOMPLETE_RETRY_MARK = N_("[réponse interrompue, nouvelle demande au modèle]
 # e9093e2 : « Response stream ended without a final done record »).
 _OLLAMA_INCOMPLETE_STREAM = "without a final done record"
 
+# Ollama injoignable dès la demande (connexion refusée : service arrêté ou pas encore
+# démarré, adresse fausse). Ollama de cette machine : le message donne la commande qui
+# le démarre, seule sur sa ligne pour la copier (comme ceux de models.model_pull) ;
+# Ollama d'une autre machine (model.host, OLLAMA_HOST) : l'adresse essayée.
+_UNREACHABLE_LOCAL = N_(
+    "Ollama ne répond pas : le service qui fait tourner le modèle local est arrêté, ou "
+    "pas encore démarré. Réessayez dans un instant ; s'il reste arrêté, son journal dit "
+    "pourquoi (journalctl -u ollama). Pour le démarrer, lancez dans un terminal :\n"
+    "systemctl start ollama"
+)
+_UNREACHABLE_REMOTE = N_(
+    "Ollama ne répond pas à l'adresse {host} (model.host de la configuration, ou "
+    "OLLAMA_HOST) : vérifiez qu'Ollama tourne à cette adresse et qu'elle est joignable "
+    "d'ici, puis réessayez"
+)
+# Schéma et identifiants d'une adresse (http://u:p@hôte:port) : les identifiants ne
+# sont jamais affichés ni journalisés.
+_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
+_USERINFO = re.compile(r"^[^@/]*@")
+
 
 # Rappel de langue d'une demande, dans la langue de cette demande (traduit) : cf.
 # with_language_reminders.
@@ -238,6 +259,50 @@ class IncompleteResponse(RuntimeError):
     def __init__(self, message: str, partial: str = "") -> None:
         super().__init__(message)
         self.partial = partial
+
+
+class OllamaUnreachable(ModelUnavailable):
+    """Ollama refuse la connexion dès la demande (arrêté, pas encore démarré, adresse
+    fausse) : rien n'a été envoyé au modèle. Le message, traduit, dit quoi faire."""
+
+
+def _shown_address(address: str) -> str:
+    """Adresse d'Ollama à afficher : sans identifiants (``http://u:p@hôte`` →
+    ``http://hôte``)."""
+    address = address.strip()
+    scheme = _SCHEME.match(address)
+    head = scheme.group(0) if scheme else ""
+    return head + _USERINFO.sub("", address[len(head) :], count=1)
+
+
+def _is_local_address(address: str) -> bool:
+    """``True`` si l'adresse d'Ollama désigne cette machine (boucle locale)."""
+    rest = _USERINFO.sub("", _SCHEME.sub("", address.strip()), count=1)
+    rest = rest.split("/", 1)[0]
+    if rest.startswith("["):  # IPv6 entre crochets : [::1]:11434
+        name = rest[1:].split("]", 1)[0]
+    elif rest.count(":") > 1:  # IPv6 nue : ::1
+        name = rest
+    else:
+        name = rest.split(":", 1)[0]
+    name = name.lower()
+    if name in ("", "localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_unspecified
+
+
+def _unreachable_error(address: str, exc: BaseException) -> OllamaUnreachable:
+    """L'erreur à lever quand Ollama refuse la connexion : message dans la langue de
+    la requête ; l'adresse (sans identifiants) et le type d'erreur vont au journal."""
+    shown = _shown_address(address)
+    _log.warning("Ollama injoignable à %s (%s)", shown, type(exc).__name__)
+    if _is_local_address(address):
+        return OllamaUnreachable(tr(_UNREACHABLE_LOCAL))
+    return OllamaUnreachable(tr(_UNREACHABLE_REMOTE, host=shown))
 
 
 def _httpx_errors(*names: str) -> tuple[type[BaseException], ...]:
@@ -262,7 +327,8 @@ def _is_incomplete_stream(exc: BaseException) -> bool:
     - Flux sans ``done`` signalé par le client Python (après 0.6.5) : son message
       contient ``_OLLAMA_INCOMPLETE_STREAM``.
 
-    Une connexion refusée (Ollama absent dès la demande) n'est pas une coupure.
+    Une connexion refusée (Ollama absent dès la demande) n'est pas une coupure : cf.
+    ``_is_refused``.
     """
     if isinstance(exc, _httpx_errors("RemoteProtocolError", "ReadError")):
         return True
@@ -288,6 +354,16 @@ def _is_unreachable(exc: BaseException) -> bool:
     (connexion refusée, délai dépassé, connexion coupée), ou ``ConnectionError``, que
     la lib ``ollama`` lève à la place de ``httpx.ConnectError`` hors flux."""
     return isinstance(exc, (ConnectionError, *_httpx_errors("TransportError")))
+
+
+def _is_refused(exc: BaseException) -> bool:
+    """``True`` si la connexion à Ollama n'a pas pu s'ouvrir (refusée, ou délai de
+    connexion dépassé) : ``httpx.ConnectError`` ou ``httpx.ConnectTimeout`` dans le
+    flux, ou ``ConnectionError``, que la lib ``ollama`` lève à leur place hors flux.
+    Rien n'a alors été envoyé au modèle."""
+    return isinstance(
+        exc, (ConnectionError, *_httpx_errors("ConnectError", "ConnectTimeout"))
+    )
 
 
 def with_language_reminders(messages: list[dict]) -> list[dict]:
@@ -850,6 +926,8 @@ class OllamaClient:  # pylint: disable=too-many-instance-attributes
         self._think = think
         self._keep_alive = keep_alive
         self._client = client if client is not None else _make_ollama_client(host)
+        # Adresse que le client joint, pour le message d'Ollama injoignable.
+        self._address = _ollama_host(host)
         # Prompt de chaque langue, une fois : base (+ section de l'écran si ses
         # outils sont actifs) + note « local » + contexte réel de la machine.
         self._prompts = {
@@ -985,6 +1063,11 @@ class OllamaClient:  # pylint: disable=too-many-instance-attributes
         :class:`~models.model_pull.ModelNotInstalled`, dont le message dit pourquoi
         et donne la commande ``ollama pull``.
 
+        Ollama injoignable dès la demande (connexion refusée : arrêté, pas encore
+        démarré, adresse fausse) : lève :class:`OllamaUnreachable`, dont le message dit
+        quoi faire (commande qui le démarre, ou adresse essayée s'il est sur une autre
+        machine).
+
         Prompt, outils et notes sont ceux de la langue de la requête.
         """
         prompt = self._prompts[current_language()]
@@ -1008,6 +1091,8 @@ class OllamaClient:  # pylint: disable=too-many-instance-attributes
         except Exception as exc:
             if is_model_missing(exc):
                 raise model_not_installed(self._model) from exc
+            if _is_refused(exc):
+                raise _unreachable_error(self._address, exc) from exc
             raise
         else:
             if plan.narration or plan.tool_calls or generated < _UNREADABLE_MIN_TOKENS:
@@ -1030,6 +1115,8 @@ class OllamaClient:  # pylint: disable=too-many-instance-attributes
                     type(exc).__name__,
                 )
                 raise IncompleteResponse(tr(_INCOMPLETE_ERROR)) from exc
+            if _is_refused(exc):
+                raise _unreachable_error(self._address, exc) from exc
             raise
         if retry.narration or retry.tool_calls or generated < _UNREADABLE_MIN_TOKENS:
             return retry

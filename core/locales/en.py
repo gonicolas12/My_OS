@@ -101,6 +101,22 @@ MESSAGES: dict[str, str] = {
     "[réponse interrompue, nouvelle demande au modèle]": (
         "[answer interrupted, asking the model again]"
     ),
+    "Ollama ne répond pas : le service qui fait tourner le modèle local est arrêté, ou "
+    "pas encore démarré. Réessayez dans un instant ; s'il reste arrêté, son journal dit "
+    "pourquoi (journalctl -u ollama). Pour le démarrer, lancez dans un terminal :\n"
+    "systemctl start ollama": (
+        "Ollama is not answering: the service that runs the local model is stopped, or "
+        "not started yet. Try again in a moment; if it stays stopped, its log says why "
+        "(journalctl -u ollama). To start it, run in a terminal:\n"
+        "systemctl start ollama"
+    ),
+    "Ollama ne répond pas à l'adresse {host} (model.host de la configuration, ou "
+    "OLLAMA_HOST) : vérifiez qu'Ollama tourne à cette adresse et qu'elle est joignable "
+    "d'ici, puis réessayez": (
+        "Ollama is not answering at {host} (model.host in the configuration, or "
+        "OLLAMA_HOST): check that Ollama is running at that address and can be reached "
+        "from here, then try again"
+    ),
     "[résultat déjà exploité, retiré pour tenir dans la fenêtre de contexte]": (
         "[result already used, removed to fit in the context window]"
     ),
