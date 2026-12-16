@@ -644,13 +644,14 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   avec l'avertissement. Banc général sans recul (mêmes résultats sur les demandes qui
   lisent un fichier). Détail : [SECURITY.md](SECURITY.md) §2.2 et menace 1.
 
-### v1.13 — mise à jour de sécurité de l'ISO, Ollama 0.40.22 (décembre 2026)
+### v1.13 — mise à jour de sécurité de l'ISO, Ollama 0.40.22, erreurs d'Ollama plus claires (décembre 2026)
 - [ ] ISO à publier. Paquets de l'instantané Arch Linux Archive du **2026-12-15**, le plus
   récent publié ce jour-là (dépôt `core` du 14 décembre à 20:58 UTC, `extra` du 15 à
   12:28 UTC) ; 46 des 752 paquets de la v1.12 changent, aucun n'est ajouté ni retiré,
   aucune dépendance nouvelle. 752 paquets, 1,72 Go (v1.12 : 1,72 Go) ;
   `packaging/verify_iso_services.sh` conforme sur le profil et sur l'image construite.
-  ISO candidate construite depuis `main` (code de la v1.12).
+  ISO candidate construite depuis `main` (code de la v1.12) ; l'ISO de la release l'est
+  depuis `main` avec les deux correctifs ci-dessous, sur le même instantané.
 - [x] **dbus 1.16.6** (8 décembre 2026) : deux failles locales liées aux réponses forgées
   sur le bus système. CVE-2026-143951 : un utilisateur local qui devine le numéro d'un
   appel d'un service système lui envoie une fausse réponse, que libdbus acceptait ;
@@ -684,6 +685,32 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   23.1.7, libgcrypt 1.12.5, libgpg-error 1.62, procps-ng 4.0.8, python-pip 26.3.1, PyYAML
   6.0.5. Pas encore dans les dépôts stables le 15 décembre : Mesa 26.3.2 et krb5 1.22.3
   (en test).
+- [x] **Réponse coupée par Ollama** : un flux arrêté avant sa fin n'est plus pris pour une
+  réponse complète, ni affiché comme une erreur de connexion brute. Coupures mesurées sur
+  Ollama 0.40.22 : `systemctl stop ollama`, ou un serveur arrêté en pleine réponse, ferme
+  la connexion (`httpx.RemoteProtocolError`) ; le processus du modèle (`llama-server`)
+  tué, Ollama envoie une erreur dans le flux ; et un flux peut finir sans son dernier
+  fragment (`done`). Dans les trois cas, My_OS redemande une fois au modèle, en le
+  signalant dans le popup si du texte était déjà affiché ; si la nouvelle demande est
+  coupée aussi, ou si Ollama ne répond plus, le popup affiche une erreur traduite qui dit
+  de réessayer et où regarder (`journalctl -u ollama`). Un appel d'outil venu d'une
+  réponse coupée n'est jamais exécuté ; une connexion coupée après la fin de la réponse
+  la garde. Les coupures sont journalisées (`myosd.ollama`) par type et code, jamais par
+  le texte d'Ollama, qui peut citer la réponse du modèle (cf.
+  [INTERFACES.md](INTERFACES.md) §6.5). Validé avec de vraies coupures, à travers le
+  client du daemon puis dans le popup en VM, en français et en anglais : Ollama arrêté en
+  pleine réponse (mention, puis erreur traduite), processus du modèle tué (la nouvelle
+  demande donne la réponse entière).
+- [x] **Ollama arrêté** : une demande envoyée alors qu'Ollama ne tourne pas affichait
+  « échec du modèle : [Errno 111] Connection refused ». Le popup dit désormais, dans la
+  langue de la demande, qu'Ollama ne répond pas, où regarder (`journalctl -u ollama`), et
+  donne la commande qui le démarre (`systemctl start ollama`) seule sur sa ligne ; la
+  demande n'est pas gardée dans la conversation. Pour un Ollama d'une autre machine
+  (`model.host`, `OLLAMA_HOST`), le message donne l'adresse essayée, sans ses
+  identifiants, qui ne sont pas non plus journalisés. Validé en VM : `ollama.service`
+  arrêté (français, anglais), adresse distante muette avec identifiants, puis Ollama
+  relancé (la demande suivante passe) ; `systemctl start ollama` lancé par l'utilisateur
+  demande son mot de passe (polkit), puis démarre le service.
 - [x] **Mesuré contre l'ISO v1.12, processeur seul** : l'Ollama de chaque ISO lancé depuis
   son système de fichiers extrait, dans le labo (8 processeurs, qwen3.5:4b, température
   0 ; chiffres de labo, à lire comme tels). Six passes alternées (v1.13, v1.12, v1.12,
