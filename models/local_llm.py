@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from core.i18n import N_, SUPPORTED_LANGUAGES, current_language, tr, translate
+from core.logger import get_logger
 from daemon.orchestrator import Plan, TokenCallback, ToolCall
 from models.model_pull import is_model_missing, model_not_installed
 from models.prompts import system_prompt
@@ -40,6 +41,7 @@ from models.prompts import system_prompt
 if TYPE_CHECKING:
     import ollama
 
+_log = get_logger("myosd.ollama")
 
 # Adresse d'Ollama quand ni la config ni OLLAMA_HOST n'en donnent une.
 DEFAULT_HOST = "http://127.0.0.1:11434"
@@ -195,6 +197,27 @@ _UNREADABLE_NOTE = N_(
     "plusieurs appels type_text plus courts.]"
 )
 
+# Flux d'Ollama coupé avant son dernier fragment (``done``) : la réponse est incomplète,
+# même avec un HTTP 200 (docs.ollama.com/api/errors). Coupures mesurées en décembre 2026
+# (Ollama 0.40.22, ollama-python 0.6.3 et 0.6.5, qui lisent le flux de la même façon) :
+# Ollama arrêté en pleine réponse (``systemctl stop ollama``, ou le serveur seul) ferme
+# la connexion, d'où ``httpx.RemoteProtocolError`` ; llama-server tué en pleine
+# génération fait envoyer une erreur dans le flux (« an error was encountered while
+# running the model: unexpected EOF »), d'où ``ResponseError`` sans code HTTP, et
+# Ollama reste joignable. Un flux qui finit proprement sans ``done`` est le cas de la
+# doc. Les trois sont traités comme une réponse illisible : une nouvelle demande, puis
+# cette erreur.
+_INCOMPLETE_ERROR = N_(
+    "réponse interrompue (flux d'Ollama arrêté avant la fin) : réessayez ; si cela "
+    "se répète, voyez le journal d'Ollama (journalctl -u ollama)"
+)
+# Montré au popup avant la nouvelle demande quand la réponse coupée avait déjà affiché
+# du texte : sans lui, la seconde réponse suivrait la première sans séparation.
+_INCOMPLETE_RETRY_MARK = N_("[réponse interrompue, nouvelle demande au modèle]")
+# Message de la lib ``ollama`` pour ce même cas (ollama-python après 0.6.5, commit
+# e9093e2 : « Response stream ended without a final done record »).
+_OLLAMA_INCOMPLETE_STREAM = "without a final done record"
+
 
 # Rappel de langue d'une demande, dans la langue de cette demande (traduit) : cf.
 # with_language_reminders.
@@ -203,6 +226,68 @@ _LANGUAGE_REMINDER = N_("(Réponds en français.)")
 
 class UnreadableResponse(RuntimeError):
     """Le modèle a répondu, mais Ollama n'a pu en extraire ni texte ni outil."""
+
+
+class IncompleteResponse(RuntimeError):
+    """Le flux d'Ollama s'est terminé sans son dernier fragment (``done``).
+
+    ``partial`` est le texte reçu avant la coupure, déjà diffusé au popup. Les appels
+    d'outils éventuellement reçus sont abandonnés : jamais exécutés.
+    """
+
+    def __init__(self, message: str, partial: str = "") -> None:
+        super().__init__(message)
+        self.partial = partial
+
+
+def _httpx_errors(*names: str) -> tuple[type[BaseException], ...]:
+    """Classes d'erreur de ``httpx`` (le transport de la lib ``ollama``), ou ``()``
+    sans ``httpx`` : importé à la demande, comme ``ollama``."""
+    try:
+        import httpx  # pylint: disable=import-outside-toplevel
+    except ImportError:
+        return ()
+    return tuple(getattr(httpx, name) for name in names)
+
+
+def _is_incomplete_stream(exc: BaseException) -> bool:
+    """``True`` pour une coupure du flux d'Ollama pendant sa lecture.
+
+    - Connexion fermée avant la fin du flux (Ollama arrêté ou planté en pleine
+      réponse) : ``httpx.RemoteProtocolError``, ou ``httpx.ReadError`` si elle est
+      réinitialisée.
+    - Erreur envoyée dans le flux (llama-server mort en pleine génération) :
+      ``ollama.ResponseError`` sans code HTTP (``status_code`` -1). Une erreur HTTP
+      (code renvoyé avant le flux : modèle absent, serveur occupé…) n'en est pas une.
+    - Flux sans ``done`` signalé par le client Python (après 0.6.5) : son message
+      contient ``_OLLAMA_INCOMPLETE_STREAM``.
+
+    Une connexion refusée (Ollama absent dès la demande) n'est pas une coupure.
+    """
+    if isinstance(exc, _httpx_errors("RemoteProtocolError", "ReadError")):
+        return True
+    error = getattr(exc, "error", None)
+    if not isinstance(error, str):
+        return False
+    return getattr(exc, "status_code", None) == -1 or _OLLAMA_INCOMPLETE_STREAM in error
+
+
+def _cut_kind(exc: IncompleteResponse) -> str:
+    """Nature d'une coupure, pour le journal : type de l'erreur d'origine et son code,
+    jamais son message, qui peut citer la réponse du modèle (le journal d'Ollama a le
+    détail)."""
+    cause = exc.__cause__
+    if cause is None:
+        return "flux fini sans done"
+    status = getattr(cause, "status_code", None)
+    return type(cause).__name__ + (f" {status}" if isinstance(status, int) else "")
+
+
+def _is_unreachable(exc: BaseException) -> bool:
+    """``True`` si Ollama n'a pas pu être joint ou lu : erreur de transport ``httpx``
+    (connexion refusée, délai dépassé, connexion coupée), ou ``ConnectionError``, que
+    la lib ``ollama`` lève à la place de ``httpx.ConnectError`` hors flux."""
+    return isinstance(exc, (ConnectionError, *_httpx_errors("TransportError")))
 
 
 def with_language_reminders(messages: list[dict]) -> list[dict]:
@@ -886,6 +971,16 @@ class OllamaClient:  # pylint: disable=too-many-instance-attributes
         signale ; une seconde réponse illisible lève :class:`UnreadableResponse`
         (l'orchestrator l'affiche en erreur, jamais un silence).
 
+        Réponse incomplète : un flux d'Ollama coupé avant son fragment ``done``
+        (connexion fermée par Ollama arrêté ou planté, erreur envoyée dans le flux par
+        llama-server mort en pleine génération, flux fini sans ``done``, cf.
+        ``_is_incomplete_stream``) est traité de même : redemandé une fois avec la même
+        note, puis :class:`IncompleteResponse`. Ses appels d'outils ne sont jamais
+        exécutés ; s'il avait affiché du texte, une mention le dit au popup avant la
+        nouvelle demande. Si Ollama ne répond plus à cette nouvelle demande (arrêté),
+        c'est encore :class:`IncompleteResponse` : le message dit de réessayer et où
+        regarder.
+
         Modèle absent d'Ollama (pas encore téléchargé) : lève
         :class:`~models.model_pull.ModelNotInstalled`, dont le message dit pourquoi
         et donne la commande ``ollama pull``.
@@ -899,19 +994,43 @@ class OllamaClient:  # pylint: disable=too-many-instance-attributes
             {"role": "system", "content": prompt.system},
             *_to_ollama(with_language_reminders(kept), with_image=with_image),
         ]
+        interrupted = False
         try:
             plan, generated = self._stream(sent, prompt.tools, on_token)
+        except IncompleteResponse as exc:
+            interrupted = True
+            _log.warning(
+                "réponse d'Ollama interrompue (%s) : nouvelle demande au modèle",
+                _cut_kind(exc),
+            )
+            if exc.partial.strip() and on_token is not None:
+                on_token(f"\n\n{tr(_INCOMPLETE_RETRY_MARK)}\n\n")
         except Exception as exc:
             if is_model_missing(exc):
                 raise model_not_installed(self._model) from exc
             raise
-        if plan.narration or plan.tool_calls or generated < _UNREADABLE_MIN_TOKENS:
-            return plan
-        retry, generated = self._stream(
-            [*sent, {"role": "user", "content": tr(_UNREADABLE_NOTE)}],
-            prompt.tools,
-            on_token,
-        )
+        else:
+            if plan.narration or plan.tool_calls or generated < _UNREADABLE_MIN_TOKENS:
+                return plan
+        try:
+            retry, generated = self._stream(
+                [*sent, {"role": "user", "content": tr(_UNREADABLE_NOTE)}],
+                prompt.tools,
+                on_token,
+            )
+        except IncompleteResponse as exc:
+            _log.warning("nouvelle demande au modèle interrompue (%s)", _cut_kind(exc))
+            raise
+        except Exception as exc:
+            # Ollama arrêté en pleine réponse ne répond plus à la nouvelle demande :
+            # l'erreur reste celle de la réponse interrompue, pas celle du transport.
+            if interrupted and _is_unreachable(exc):
+                _log.warning(
+                    "Ollama injoignable pour la nouvelle demande (%s)",
+                    type(exc).__name__,
+                )
+                raise IncompleteResponse(tr(_INCOMPLETE_ERROR)) from exc
+            raise
         if retry.narration or retry.tool_calls or generated < _UNREADABLE_MIN_TOKENS:
             return retry
         raise UnreadableResponse(
@@ -927,7 +1046,12 @@ class OllamaClient:  # pylint: disable=too-many-instance-attributes
         tools: list[dict[str, Any]],
         on_token: TokenCallback | None,
     ) -> tuple[Plan, int]:
-        """Un appel au modèle : ``(plan, nombre de tokens générés)``."""
+        """Un appel au modèle : ``(plan, nombre de tokens générés)``.
+
+        Lève :class:`IncompleteResponse` si le flux est coupé avant son fragment
+        ``done`` (cf. ``_is_incomplete_stream``) ou finit sans lui. Une coupure après
+        ``done`` ne change rien : la réponse est entière.
+        """
         stream = self._client.chat(
             model=self._model,
             messages=sent,
@@ -940,23 +1064,42 @@ class OllamaClient:  # pylint: disable=too-many-instance-attributes
         narration_parts: list[str] = []
         tool_calls: list[ToolCall] = []
         generated = 0
-        for chunk in stream:
-            message = chunk.message
-            fragment = message.content or ""
-            if fragment:
-                narration_parts.append(fragment)
-                if on_token is not None:
-                    on_token(fragment)
-            for call in message.tool_calls or []:
-                tool_calls.append(
-                    ToolCall(
-                        tool=call.function.name,
-                        args=dict(call.function.arguments or {}),
+        done = False
+        try:
+            for chunk in stream:
+                message = chunk.message
+                fragment = message.content or ""
+                if fragment:
+                    narration_parts.append(fragment)
+                    if on_token is not None:
+                        on_token(fragment)
+                for call in message.tool_calls or []:
+                    tool_calls.append(
+                        ToolCall(
+                            tool=call.function.name,
+                            args=dict(call.function.arguments or {}),
+                        )
                     )
-                )
-            if getattr(chunk, "done", False):
-                self._record_rate(chunk)
-                count = getattr(chunk, "eval_count", None)
-                generated = count if isinstance(count, int) else 0
+                if getattr(chunk, "done", False):
+                    done = True
+                    self._record_rate(chunk)
+                    count = getattr(chunk, "eval_count", None)
+                    generated = count if isinstance(count, int) else 0
+        except Exception as exc:
+            if not _is_incomplete_stream(exc):
+                raise
+            if not done:
+                raise IncompleteResponse(
+                    tr(_INCOMPLETE_ERROR), "".join(narration_parts)
+                ) from exc
+            # ``done`` déjà reçu : la réponse est entière, seule la fin de la connexion
+            # manque (Ollama arrêté juste après sa réponse, vu en VM) : elle est gardée.
+            _log.warning(
+                "connexion d'Ollama coupée après la fin de la réponse (%s) : réponse "
+                "gardée",
+                type(exc).__name__,
+            )
+        if not done:
+            raise IncompleteResponse(tr(_INCOMPLETE_ERROR), "".join(narration_parts))
         plan = Plan(narration="".join(narration_parts).strip(), tool_calls=tool_calls)
         return plan, generated

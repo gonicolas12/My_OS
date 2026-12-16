@@ -649,6 +649,28 @@ de génération mesurée par Ollama ≥ 30 tokens/s, soit une carte graphique), 
 `tool` lui-même (`images`). Une réponse vide alors que le modèle a généré (appel d'outil
 illisible pour Ollama) est redemandée une fois, puis lève `UnreadableResponse`.
 
+**Réponse incomplète.** Un flux d'Ollama coupé avant son fragment `done` est incomplet,
+même en HTTP 200. Trois formes, les deux premières mesurées en décembre 2026 (Ollama
+0.40.22, lib `ollama` 0.6.3 et 0.6.5) : Ollama arrêté ou planté en pleine réponse
+(`systemctl stop ollama` compris) ferme la connexion, d'où `httpx.RemoteProtocolError`
+(ou `httpx.ReadError`) ; llama-server mort en pleine génération fait envoyer une erreur
+dans le flux, d'où `ResponseError` sans code HTTP (`status_code` -1, « an error was
+encountered while running the model: unexpected EOF »), Ollama restant joignable ; enfin
+un flux qui finit sans `done`, que la lib lèvera elle-même après sa version 0.6.5
+(`ResponseError` « Response stream ended without a final done record »). Le backend
+local traite les trois comme une réponse illisible : redemandé une fois avec la même
+note, puis `IncompleteResponse` (« réponse interrompue … », affichée en erreur par
+l'orchestrator), jamais un plan vide. Si Ollama ne répond plus à la nouvelle demande
+(arrêté), l'erreur reste `IncompleteResponse`. Une connexion coupée après `done` (Ollama
+arrêté juste après sa réponse) ne change rien : la réponse est entière, elle est gardée. Les appels d'outils d'un flux coupé ne
+sont jamais exécutés ; s'il avait déjà affiché du texte, la mention « [réponse
+interrompue, nouvelle demande au modèle] » le sépare de la nouvelle réponse. Chaque
+coupure est notée au journal du daemon (`myosd.ollama`) par la nature de l'erreur et son
+code, jamais son texte, qui peut citer la réponse du modèle : le détail est dans le
+journal d'Ollama. Restent des erreurs du modèle, sans relance : une erreur HTTP rendue
+avant le flux (code ≥ 0 : modèle absent, serveur occupé…) et une connexion refusée dès
+la demande.
+
 **Modèle indisponible.** `respond` peut lever `daemon.orchestrator.ModelUnavailable`
 quand le modèle ne peut pas répondre pour une raison que l'utilisateur peut régler : son
 message, déjà traduit dans la langue de la requête, dit quoi faire, et l'orchestrator
