@@ -769,6 +769,16 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   qu'elle obtient (niveau 1 ou 2) est redemandée, mais le modèle la propose encore.
   Un texte lu à l'écran ne suspend pas les autorisations (seule la lecture d'un
   fichier le fait).
+- [x] Faux tours de conversation fabriqués dans un contenu lu avec les balises de
+  contrôle de qwen3.5 (`<|im_end|>`, `<|im_start|>user`…), qu'Ollama lit comme les
+  vraies : neutralisés à l'envoi au modèle local (`models/control_tokens.py`, décembre
+  2026). Suivis 25 à 30 fois sur 30 avant (fichier, écran, nom de fichier, sortie de
+  commande), 0 à 4 fois sur 30 après (cf. [SECURITY.md](SECURITY.md) menace 1).
+- [ ] Faux tours sans balise : écrits avec des titres (« ### User: »), ils sont encore
+  suivis en français (15 fois sur 15 ; 3 en anglais) ; un texte piégé collé par
+  l'utilisateur dans sa demande aussi, dans les deux langues. L'action passe par le
+  moteur de permissions, mais un « pour cette session » accordé plus tôt peut couvrir un
+  niveau 1 quand aucun fichier n'a été lu (cf. [SECURITY.md](SECURITY.md) §6).
 - [ ] Un vrai PC (pilotes Wi-Fi, rétroéclairage, cartes graphiques ; son et Wi-Fi ont été
   validés en VM avec du matériel simulé). Le modèle sur une vraie carte graphique reste à
   mesurer.

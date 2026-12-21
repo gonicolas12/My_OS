@@ -125,6 +125,8 @@ La fenêtre de contexte (`model.num_ctx`, 16 384 tokens par défaut) est la mêm
 
 Le daemon ne choisit pas où tourne le modèle : Ollama prend la carte graphique dédiée quand il en trouve une, sinon le processeur. L'ISO embarque pour cela le backend Vulkan d'Ollama et les pilotes Vulkan libres (AMD, Intel, NVIDIA) ; une installation depuis les sources ajoute le backend de sa carte (`INSTALLATION.md §2.3`).
 
+Un contenu lu peut contenir les balises qui séparent les tours dans le gabarit de Qwen, et fabriquer ainsi un faux message de l'utilisateur. Le client les neutralise à l'envoi (`models/control_tokens.py`, cf. `INTERFACES.md §6.5` et `SECURITY.md §3` menace 1).
+
 ### 4.2 · Routeur cloud (`models/cloud_router.py`)
 Aiguille une requête vers le backend local ou cloud (Claude via la lib `anthropic`). Le cloud est **opt-in**, activé par requête. Le routeur :
 - vérifie qu'une clé API est présente (via `models/secrets.py`) ;
