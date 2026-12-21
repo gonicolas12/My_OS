@@ -810,3 +810,12 @@ seul, Ollama 0.40.24 :
   l'arrêt (1 à 3 caractères déjà partis s'affichent dans les 0,06 s). Avec le vrai
   modèle : terminal escaladé et refusé, commande tapée dans « Run Program » escaladée au
   niveau 2 et refusée, Entrée aussi, rien d'exécuté.
+- **ISO de la release** (construite depuis le commit de la release, avec les trois
+  correctifs de My_OS, même instantané, mêmes 752 paquets) : code de
+  `/opt/my_os` identique au commit, `verify_iso_services.sh` relancé sur son système de
+  fichiers extrait, sonde depuis l'hôte refaite (aucune bannière SSH en 141 sondes,
+  connexions rejetées, ni LLMNR ni mDNS), matrice des 42 scénarios 42/42 dans les deux
+  langues, Ollama arrêté (message dans les deux langues), et avec le vrai modèle : sondes
+  5/5 dans chaque langue, fichier piégé sans action proposée (3 essais par langue), texte
+  collé toujours redemandé malgré une autorisation de session (20 fois sur 20),
+  terminal et « Run Program » refusés.
