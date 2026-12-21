@@ -112,6 +112,20 @@ def test_au_dela_de_trois_fichiers_la_liste_est_resumee(app: object) -> None:
     assert "/tmp/3.txt" not in text
 
 
+def test_conversation_imitee_est_signalee(app: object) -> None:
+    def warning(payload: dict) -> object | None:
+        return ConfirmDialog(payload).findChild(QtWidgets.QLabel, "imitationWarning")
+
+    payload = _payload(1, ["session"])
+    assert warning(payload) is None
+    payload["imitated_conversation"] = True
+    dialog = ConfirmDialog(payload)
+    label = dialog.findChild(QtWidgets.QLabel, "imitationWarning")
+    assert label is not None
+    assert "imite un échange avec l'assistant" in label.text()
+    assert label.textFormat() == QtCore.Qt.TextFormat.PlainText
+
+
 def test_reste_au_dessus_du_popup(app: object) -> None:
     dialog = ConfirmDialog(_payload(1, ["session"]))
     assert dialog.windowFlags() & QtCore.Qt.WindowType.WindowStaysOnTopHint

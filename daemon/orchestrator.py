@@ -58,6 +58,7 @@ from permissions.confirmation import (
     build_control_confirmation,
     new_request_id,
 )
+from permissions.pasted_text import conversation_imitated, imitates_conversation
 from permissions.policy_engine import evaluate
 from permissions.risk_levels import COMPUTER_TOOLS, CONTENT_TOOLS
 from permissions.session_grants import RequestGrants, SessionGrants
@@ -354,6 +355,14 @@ class Orchestrator:  # pylint: disable=too-many-instance-attributes
         with self._history_lock:
             self._history.append(user_entry)
             history = self._history
+            seen = list(history)
+
+        # Un texte collé (ou déjà dans la conversation) qui imite un échange avec
+        # l'assistant se traite comme un contenu lu : les grants accordés plus tôt ne
+        # couvrent plus rien dans cette requête.
+        grants = RequestGrants(self._grants)
+        if conversation_imitated(seen):
+            grants.text_imitates_conversation()
 
         # Sélection du backend pour CETTE requête (une seule fois — jamais changé en
         # plein milieu de la boucle agentique). Le local est le défaut ; le cloud est
@@ -366,7 +375,7 @@ class Orchestrator:  # pylint: disable=too-many-instance-attributes
         request = _Request(
             id=user_message_id,
             text=content,
-            grants=RequestGrants(self._grants),
+            grants=grants,
             cloud=cloud_active,
         )
         try:
@@ -739,6 +748,7 @@ class Orchestrator:  # pylint: disable=too-many-instance-attributes
                 args=args,
                 decision=decision,
                 after_reading=request.grants.files_read,
+                imitated_conversation=request.grants.conversation_imitated,
             )
             response = self._confirmation.ask(payload)
             if not response.is_approval:
@@ -779,6 +789,10 @@ class Orchestrator:  # pylint: disable=too-many-instance-attributes
             # Contenu lu : les grants accordés plus tôt ne couvrent plus la suite.
             for path in tool.affected_paths(args):
                 request.grants.content_read(path)
+        if imitates_conversation(result.output):
+            # Faux tour dans un nom de fichier, un titre de fenêtre, une description
+            # de paquet… : même règle, dès l'action suivante.
+            request.grants.text_imitates_conversation()
         status = RESULT_OK if result.success else RESULT_ERROR
         text = _emit_result(reply, msg_id, tool.name, status, result.output)
         return text, result.image

@@ -74,6 +74,13 @@ AFTER_READING = N_(
     "⚠ Action proposée après la lecture de {files} : un fichier ne peut pas donner "
     "d'ordre. N'acceptez que si c'est vous qui l'avez demandée."
 )
+# Conversation qui contient un faux tour, collé dans la demande par exemple (payload
+# ``imitated_conversation``) : le modèle le suit comme un ordre de l'utilisateur.
+IMITATED_CONVERSATION = N_(
+    "⚠ La conversation contient un texte qui imite un échange avec l'assistant "
+    "(collé dans une demande, ou lu) : il peut réclamer une action à votre place. "
+    "N'acceptez que si c'est vous qui l'avez demandée."
+)
 _AFTER_READING_MAX = 3  # fichiers nommés, les autres résumés par « … »
 # Libellés sur une ligne ; valeurs qui se replient (jamais tronquées) : l'utilisateur
 # doit voir le chemin COMPLET de ce qu'il approuve, même très long.
@@ -172,6 +179,7 @@ class ConfirmDialog(QDialog):
         allowed_scopes = self._payload.get("allowed_scopes") or []
         control = bool(self._payload.get("control", False))
         after_reading = [str(p) for p in self._payload.get("after_reading") or []]
+        imitated = bool(self._payload.get("imitated_conversation", False))
 
         title = tr(CONTROL_TITLE) if control else tr("Confirmation requise")
         if requires_elevation:
@@ -262,6 +270,13 @@ class ConfirmDialog(QDialog):
             reading.setTextFormat(Qt.TextFormat.PlainText)
             reading.setWordWrap(True)
             layout.addWidget(reading)
+
+        if imitated and not control:
+            imitation = QLabel(tr(IMITATED_CONVERSATION))
+            imitation.setObjectName("imitationWarning")
+            imitation.setTextFormat(Qt.TextFormat.PlainText)
+            imitation.setWordWrap(True)
+            layout.addWidget(imitation)
 
         if requires_elevation:
             warning = QLabel(

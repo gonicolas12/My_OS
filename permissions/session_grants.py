@@ -105,6 +105,9 @@ class RequestGrants:
     lecture, en connaissance de cause. Les outils de l'écran ne changent pas : leur
     session est accordée à la requête.
 
+    Il en va de même quand la conversation contient un texte qui imite un échange avec
+    l'assistant (:meth:`text_imitates_conversation`), collé dans la demande par exemple.
+
     Même interface que :class:`SessionGrants` pour le ``policy_engine`` ; les grants
     « dossier » et « session » sont enregistrés dans la session partagée.
     """
@@ -115,6 +118,7 @@ class RequestGrants:
         # Fichiers lus dans la requête (ordre de lecture, sans doublon) et grants
         # accordés depuis la dernière lecture.
         self._files_read: list[str] = []
+        self._imitated = False
         self._since_read = SessionGrants()
 
     @property
@@ -134,6 +138,25 @@ class RequestGrants:
         self._since_read = SessionGrants()
 
     @property
+    def conversation_imitated(self) -> bool:
+        """``True`` si la conversation contient un texte qui imite un échange."""
+        return self._imitated
+
+    def text_imitates_conversation(self) -> None:
+        """La conversation contient un faux tour (:mod:`permissions.pasted_text`).
+
+        Même effet qu'une lecture : les grants accordés jusque-là ne couvrent plus
+        aucune action de la requête, seuls valent ceux accordés ensuite.
+        """
+        self._imitated = True
+        self._since_read = SessionGrants()
+
+    @property
+    def _suspended(self) -> bool:
+        """``True`` si un contenu non fiable a suspendu les grants antérieurs."""
+        return self._imitated or bool(self._files_read)
+
+    @property
     def control_allowed(self) -> bool:
         """``True`` si le contrôle de l'ordinateur est accordé pour cette requête."""
         return self._control
@@ -149,22 +172,24 @@ class RequestGrants:
     def grant(self, tool_name: str, scope: str, target: str | None = None) -> None:
         """Enregistre un grant de session (délégué à :class:`SessionGrants`).
 
-        Accordé après la lecture d'un fichier, il couvre aussi la suite de la
-        requête, jusqu'à la lecture suivante.
+        Accordé après la lecture d'un fichier (ou dans une conversation qui contient
+        un faux tour), il couvre aussi la suite de la requête, jusqu'à la lecture
+        suivante.
         """
         if tool_name in COMPUTER_TOOLS:
             return  # jamais de grant durable sur le contrôle de l'écran
         self._session.grant(tool_name, scope, target)
-        if self._files_read:
+        if self._suspended:
             self._since_read.grant(tool_name, scope, target)
 
     def is_granted(self, tool_name: str, paths: list[str]) -> bool:
         """Grants de la session, plus le contrôle accordé à la requête.
 
-        Après la lecture d'un fichier : seulement les grants accordés depuis.
+        Après la lecture d'un fichier, ou si la conversation contient un faux tour :
+        seulement les grants accordés depuis.
         """
         if tool_name in COMPUTER_TOOLS:
             return self._control
-        if self._files_read:
+        if self._suspended:
             return self._since_read.is_granted(tool_name, paths)
         return self._session.is_granted(tool_name, paths)

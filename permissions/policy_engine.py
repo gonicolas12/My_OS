@@ -16,6 +16,9 @@ Ordre impératif (cf. docs/INTERFACES.md §3) :
    **uniquement jusqu'au niveau** :data:`GRANTABLE_MAX_LEVEL` (1). Le niveau 2
    (confirmation renforcée) est redemandé à chaque fois : sinon un grant obtenu
    sur une action anodine couvrirait une action escaladée (ex. ``~/.ssh``).
+   Après la lecture d'un fichier, ou quand la conversation contient un texte qui imite
+   un échange (:mod:`permissions.pasted_text`), les grants antérieurs sont suspendus :
+   ``RequestGrants.is_granted`` répond non et l'action suit l'étape 4.
 4. Décision par niveau : 0 → auto ; 1 → confirm ; 2 → confirm ; 3 → bloqué.
    Une action de l'écran qui demanderait une confirmation pendant qu'un autre
    programme tient le clavier (menu ouvert, fenêtre « Log out » d'Xfce) est

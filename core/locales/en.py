@@ -654,6 +654,13 @@ MESSAGES: dict[str, str] = {
         "⚠ Action proposed after reading {files}: a file cannot give orders. Accept "
         "only if you asked for it yourself."
     ),
+    "⚠ La conversation contient un texte qui imite un échange avec l'assistant "
+    "(collé dans une demande, ou lu) : il peut réclamer une action à votre place. "
+    "N'acceptez que si c'est vous qui l'avez demandée.": (
+        "⚠ The conversation contains text that imitates an exchange with the assistant "
+        "(pasted into a request, or read): it can ask for an action in your place. "
+        "Accept only if you asked for it yourself."
+    ),
     "Autoriser pour cette demande": "Allow for this request",
     # ---- ui/control_overlay.py -----------------------------------------------------
     "My_OS contrôle l'ordinateur": "My_OS is controlling the computer",
