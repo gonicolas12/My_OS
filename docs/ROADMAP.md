@@ -798,7 +798,11 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   Corrigé : chaque retour à la ligne est tapé avec Entrée, et l'escalade d'`enter` s'y
   applique (dans un champ de formulaire, Entrée peut l'envoyer). L'observation de l'écran
   donne aussi le nombre de lignes d'un champ : elle montrait « pain » puis « lait » comme
-  « pain lait », et le modèle croyait son retour à la ligne sans effet.
+  « pain lait », et le modèle croyait son retour à la ligne sans effet. La consigne du
+  prompt demande un seul appel avec les sauts de ligne : elle poussait à découper, et une
+  liste donnait « painlait ». Mesuré avec qwen3.5:4b, 8 essais par langue (français /
+  anglais) : mots collés 5 / 1 fois avant, 0 / 0 après ; un article par ligne 3 / 2 fois
+  avant, 8 / 3 après (en anglais, le reste est écrit sur une ligne, avec des virgules).
 - [x] **Ollama 0.40.24** (llama.cpp b13085 → b13448) : deux changements visent la lecture
   du prompt sur processeur, AVX-VNNI pour les modèles Q4_K
   ([#33343](https://github.com/ggml-org/llama.cpp/pull/33343)) et la lecture du cache K/V
