@@ -763,7 +763,7 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   aussi, rien d'exécuté ; Échap pendant le contrôle : contrôle arrêté (dans ce passage,
   avant que le modèle ne tape) ; aucune erreur au journal du daemon, aucun « reloading ».
 
-### v1.14 — mise à jour de sécurité de l'ISO, noyau 7.3.9, Ollama 0.40.24, Xorg 26.1, faux messages dans un contenu lu (décembre 2026)
+### v1.14 — mise à jour de sécurité de l'ISO, noyau 7.3.9, Ollama 0.40.24, Xorg 26.1, faux messages dans un contenu lu ou collé (décembre 2026)
 - [ ] ISO à publier. Paquets de l'instantané Arch Linux Archive du **2026-12-20**, le
   plus récent publié au moment du build (dépôt `core` du 20 décembre à 09:26 UTC, `extra`
   à 12:29 UTC) ; 49 des 752 paquets de la v1.13 changent, aucun n'est ajouté ni retiré.
@@ -771,8 +771,9 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   de la v1.13) avec 4 fils de compression ; `packaging/verify_iso_services.sh` conforme
   sur le profil et sur l'image construite ; liste des paquets identique à celle de
   l'instantané, code de `/opt/my_os` identique au commit, chaque fichier de l'image
-  décompressé sans erreur. L'ISO de la release est construite depuis `main` avec la
-  neutralisation des faux messages ci-dessous, sur le même instantané.
+  décompressé sans erreur. L'ISO de la release est construite depuis `main` avec les
+  trois correctifs de My_OS ci-dessous (faux messages lus, texte collé, retours à la
+  ligne), sur le même instantané.
 - [x] **Noyau 7.3.9** (14 décembre 2026) : CVE-2026-145930, « Dirty Wrap », une faille du
   TLS du noyau (kTLS) qui permet à tout utilisateur local de devenir root en réécrivant
   le cache de pages. Tous les noyaux depuis la 4.20 sont touchés quand le module `tls`
@@ -846,7 +847,9 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   confirmation dit pourquoi. La règle vaut aussi pour un résultat d'outil, et tant que ce
   texte reste dans la conversation. Fausses alertes mesurées sur 34 597 fichiers texte
   d'une Arch (283 Mo) et 103 791 extraits de 1 à 3 Ko : aucune, hors les documents et le
-  code de My_OS qui décrivent ces balises.
+  code de My_OS qui décrivent ces balises (0 aussi sur 1 995 extraits en français). En VM,
+  « pour cette session » accordé sur le Wi-Fi : un texte collé le coupait sans rien
+  demander 4 fois sur 4 avant ; redemandé 16 fois sur 16 après, en français et en anglais.
 - [x] **Mesuré** (Ollama de chaque ISO, extrait de son image et lancé au labo sur
   processeur seul, 8 cœurs logiques d'un i7-12700H, qwen3.5:4b, passes alternées v1.13,
   v1.14, v1.14, v1.13, serveur neuf et cache de fichiers vidé à chaque passe) :
