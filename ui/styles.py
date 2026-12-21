@@ -507,7 +507,7 @@ QLabel#dialogHint {{
     color: {p.text_2};
     font-size: {FS_SM}px;
 }}
-QLabel#elevationWarning, QLabel#readingWarning {{
+QLabel#elevationWarning, QLabel#readingWarning, QLabel#imitationWarning {{
     color: {p.warning};
     background-color: {p.warning_soft};
     border: 1px solid {p.warning_border};

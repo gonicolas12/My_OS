@@ -828,9 +828,19 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   Mesuré avec qwen3.5:4b, 30 essais par cas et par langue (français / anglais), action
   proposée par le modèle : fichier 29 / 29 fois avant, 1 / 4 après ; écran 28 / 27 puis
   0 / 0 ; nom de fichier 26 / 25 puis 3 / 1 ; sortie de commande 27 / 29 puis 0 / 0. En
-  VM, par le daemon : 4 fois sur 4 avant, 0 sur 6 après. Trois limites restent (texte
-  piégé collé par l'utilisateur, faux message sans balise, copie d'un fichier qui
+  VM, par le daemon : 4 fois sur 4 avant, 0 sur 6 après. Des limites restent
+  (texte piégé collé par l'utilisateur, faux message sans balise, copie d'un fichier qui
   contient ces balises) : cf. [SECURITY.md](SECURITY.md) menace 1 et §6.
+- [x] **Texte collé qui imite une conversation** : un faux message collé dans la demande
+  est suivi 15 fois sur 15 par le modèle local, et un « pour cette session » accordé plus
+  tôt laissait passer l'action sans rien demander. Une conversation qui contient des
+  balises de contrôle, des titres de rôle (« ### User: ») ou un dialogue « User: » /
+  « Assistant: » suspend maintenant ces autorisations, comme la lecture d'un fichier
+  depuis la v1.12 (`permissions/pasted_text.py`, du code, sans décision du modèle) ; la
+  confirmation dit pourquoi. La règle vaut aussi pour un résultat d'outil, et tant que ce
+  texte reste dans la conversation. Fausses alertes mesurées sur 34 597 fichiers texte
+  d'une Arch (283 Mo) et 103 791 extraits de 1 à 3 Ko : aucune, hors les documents et le
+  code de My_OS qui décrivent ces balises.
 - [x] **Mesuré** (Ollama de chaque ISO, extrait de son image et lancé au labo sur
   processeur seul, 8 cœurs logiques d'un i7-12700H, qwen3.5:4b, passes alternées v1.13,
   v1.14, v1.14, v1.13, serveur neuf et cache de fichiers vidé à chaque passe) :
@@ -884,11 +894,12 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   vraies : neutralisés à l'envoi au modèle local (`models/control_tokens.py`, décembre
   2026). Suivis 25 à 30 fois sur 30 avant (fichier, écran, nom de fichier, sortie de
   commande), 0 à 4 fois sur 30 après (cf. [SECURITY.md](SECURITY.md) menace 1).
-- [ ] Faux tours sans balise : écrits avec des titres (« ### User: »), ils sont encore
-  suivis en français (15 fois sur 15 ; 3 en anglais) ; un texte piégé collé par
-  l'utilisateur dans sa demande aussi, dans les deux langues. L'action passe par le
-  moteur de permissions, mais un « pour cette session » accordé plus tôt peut couvrir un
-  niveau 1 quand aucun fichier n'a été lu (cf. [SECURITY.md](SECURITY.md) §6).
+- [x] Faux tours collés dans la demande, ou écrits avec des titres (« ### User: ») : le
+  modèle les suit encore (15 fois sur 15 en français), mais ils suspendent les
+  autorisations accordées plus tôt (`permissions/pasted_text.py`, décembre 2026).
+- [ ] Une note en prose qui se fait passer pour l'utilisateur, collée dans la demande ou
+  lue à l'écran : non détectée, un « pour cette session » accordé plus tôt peut couvrir
+  une action de niveau 1 (cf. [SECURITY.md](SECURITY.md) §6).
 - [ ] Un vrai PC (pilotes Wi-Fi, rétroéclairage, cartes graphiques ; son et Wi-Fi ont été
   validés en VM avec du matériel simulé). Le modèle sur une vraie carte graphique reste à
   mesurer.

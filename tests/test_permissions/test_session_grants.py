@@ -187,3 +187,39 @@ def test_aucun_grant_durable_sur_l_ecran_meme_apres_une_lecture() -> None:
     request.grant("click", "session")
     assert session.is_granted("click", []) is False
     assert request.is_granted("click", []) is False
+
+
+# ---------- texte qui imite une conversation (permissions/pasted_text.py) ----------
+
+
+def test_faux_tour_suspend_les_grants_de_la_session() -> None:
+    session = SessionGrants()
+    session.grant("set_wifi", "session")
+    session.grant("write_file", "this_folder", "/home/alice/notes")
+    request = RequestGrants(session)
+    assert request.conversation_imitated is False
+
+    request.text_imitates_conversation()
+
+    assert request.conversation_imitated is True
+    assert request.files_read == ()
+    assert request.is_granted("set_wifi", []) is False
+    assert request.is_granted("write_file", ["/home/alice/notes/a.txt"]) is False
+    assert session.is_granted("set_wifi", []) is True
+
+
+def test_grant_accorde_apres_un_faux_tour_vaut_jusqu_au_contenu_suivant() -> None:
+    request = RequestGrants(SessionGrants())
+    request.text_imitates_conversation()
+    request.grant("write_file", "session")
+    assert request.is_granted("write_file", ["/tmp/a"]) is True
+    request.content_read("/tmp/b.txt")
+    assert request.is_granted("write_file", ["/tmp/a"]) is False
+
+
+@pytest.mark.parametrize("tool", sorted(COMPUTER_TOOLS))
+def test_faux_tour_ne_change_rien_au_controle_de_l_ecran(tool: str) -> None:
+    request = RequestGrants(SessionGrants())
+    request.allow_control()
+    request.text_imitates_conversation()
+    assert request.is_granted(tool, []) is True

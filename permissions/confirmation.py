@@ -33,6 +33,7 @@ def build_confirmation_needed(
     args: dict,
     decision: Decision,
     after_reading: Sequence[str] = (),
+    imitated_conversation: bool = False,
 ) -> dict:
     """Construit le message IPC ``confirmation_needed`` à envoyer au popup.
 
@@ -43,6 +44,9 @@ def build_confirmation_needed(
     ``after_reading`` : fichiers lus plus tôt dans la requête. Le popup prévient
     alors que l'action a été proposée après leur lecture (un fichier ne commande
     rien, cf. docs/SECURITY.md menace 1).
+
+    ``imitated_conversation`` : la conversation contient un texte qui imite un échange
+    avec l'assistant (cf. :mod:`permissions.pasted_text`) ; le popup prévient aussi.
     """
     return {
         "type": "confirmation_needed",
@@ -55,6 +59,7 @@ def build_confirmation_needed(
         "requires_elevation": decision.requires_elevation,
         "allowed_scopes": grantable_scopes(tool, args, decision.risk_level),
         "after_reading": list(after_reading),
+        "imitated_conversation": imitated_conversation,
     }
 
 
