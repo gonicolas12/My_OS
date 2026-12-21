@@ -954,7 +954,7 @@ de contrôle (§10.3) ; chaque action renvoie la **nouvelle observation**.
 |-------|-----------|-------|
 | `observe_screen` | — | fenêtres `[wN]` + éléments `[N]` de la fenêtre active |
 | `click` | `element`, `double?`, `button?` (`left`/`right`) | clic au centre de l'élément |
-| `type_text` | `text`, `element?`, `enter?` | frappe (dans l'élément, sinon là où est le focus) |
+| `type_text` | `text`, `element?`, `enter?` | frappe (dans l'élément, sinon là où est le focus) ; chaque retour à la ligne du texte est tapé avec Entrée |
 | `press_keys` | `keys` (« ctrl+s », « Entrée »), `repeat?` (≤ 20) | combinaison, forme canonique xdotool |
 | `scroll` | `direction`, `amount?` (≤ 15), `element?` | molette |
 | `open_app` | `name` | lance une application installée (fichier `.desktop`) ; déjà ouverte (fenêtre reconnue comme pour les permissions, `app_keys`, hors My_OS), passe à sa fenêtre sans en ouvrir une autre |
@@ -969,7 +969,7 @@ Fenêtre active : [w1] « Untitled 1 - Mousepad » (Mousepad).
 Autres fenêtres : [w2] « myos - Thunar » (Thunar).
 Éléments visibles de la fenêtre active (agir par leur numéro) :
 [1] menu « File »
-[7] champ de texte = « pain, lait » (focus)
+[7] champ de texte = « pain lait » (2 lignes, focus)
 ```
 
 **Cible réelle.** `normalize_args` ajoute aux arguments une clé `target`, calculée depuis
@@ -982,7 +982,7 @@ l'outil `role`, `name`, `source` (`a11y`/`ocr`), `x`, `y`, `stop_button` ; pour
 `open_app` : `app` (identifiant `.desktop`), `instance` (binaire), `desktop_file`,
 `command` (ligne `Exec`), `terminal` (l'entrée ouvre un terminal : catégorie
 `TerminalEmulator`, lanceur générique ou `Terminal=true`) ; pour `type_text` avec
-`enter` et `press_keys` Entrée dans un champ d'une ligne : `submits`, libellé du bouton
+`enter` ou un retour à la ligne dans `text`, et `press_keys` Entrée, dans un champ : `submits`, libellé du bouton
 sortant ou destructeur de la fenêtre qu'Entrée déclencherait (escalade au niveau 2,
 comme son clic). La blocklist, l'escalade, la
 confirmation et l'audit jugent cette cible ; `run` revérifie juste avant d'agir que la
@@ -1006,7 +1006,7 @@ class ComputerBackend(Protocol):         # production : DesktopBackend (X11 + AT
     def keyboard_grabbed(self) -> bool: ...           # menu, « Log out » d'Xfce…
     def check_guard(self) -> None: ...                # ControlStopped si arrêté
     def click(self, x, y, *, button="left", count=1) -> None: ...
-    def type_text(self, text: str) -> None: ...
+    def type_text(self, text: str) -> None: ...      # sur une ligne ; sinon key("Return")
     def key(self, combo: str, *, repeat: int = 1) -> None: ...
     def scroll(self, x, y, direction: str, amount: int) -> None: ...
     def activate(self, window_id: int) -> None: ...

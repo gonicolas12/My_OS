@@ -584,6 +584,16 @@ def test_entree_dans_un_champ_comme_le_clic_du_bouton(button: str, level: int) -
         )
 
 
+@pytest.mark.parametrize("text", ["Smith\n", "Smith\nAnna", "Smith\r\nAnna"])
+def test_retour_a_la_ligne_dans_un_champ_escalade_comme_entree(text: str) -> None:
+    # Tapé avec Entrée, il enverrait le formulaire comme « enter ».
+    decision, normalized = _decide(
+        "type_text", {"text": text, "element": 1}, _form_backend()
+    )
+    assert decision.risk_level == 2
+    assert normalized["target"]["submits"] == "Submit registration"
+
+
 def test_saisie_sans_entree_reste_au_niveau_1() -> None:
     args = {"text": "Smith", "element": 1}
     decision, normalized = _decide("type_text", args, _form_backend())

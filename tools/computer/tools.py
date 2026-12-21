@@ -29,6 +29,7 @@ cible, elle, ne dépend pas de la langue.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -96,6 +97,12 @@ _LAUNCHERS: frozenset[str] = frozenset(
 # est tué avant que le popup ne revienne (cf. x11.X11Desktop.set_guard).
 MAX_TEXT = 2000
 _CHUNK = 16
+# Morceaux d'un texte : chaque retour à la ligne à part, tapé par la touche Entrée
+# (« xdotool type » envoie Linefeed, que GTK ignore : la ligne se perdait).
+_PIECES = re.compile(rf"\n|[^\n]{{1,{_CHUNK}}}")
+# Attente après cette Entrée : si elle ferme la fenêtre (dialogue), la vérification du
+# morceau suivant le voit avant de taper dans celle qui était dessous.
+_SETTLE_LINE = 0.1
 _DIRECTIONS = {
     "up": "up",
     "haut": "up",
@@ -512,16 +519,16 @@ class TypeText(_ScreenTool):
     )
     risk_level = 1
     parameters: ClassVar[dict] = {
-        "text": "str — texte à taper",
+        "text": "str — texte à taper, retours à la ligne compris (touche Entrée)",
         "element": "int — (optionnel) champ où taper, numéro de la dernière observation",
         "enter": "bool — appuyer sur Entrée après le texte",
     }
 
     def normalize_args(self, args: dict) -> dict:
         """Texte exact + cible réelle (champ visé, ou champ qui a le focus)."""
-        text = args.get("text", "")
+        text = str(args.get("text", ""))
         clean: dict = {
-            "text": text if isinstance(text, str) else str(text),
+            "text": text.replace("\r\n", "\n").replace("\r", "\n"),
             "enter": _as_bool(args.get("enter", False)),
         }
         number = _as_int(args.get("element"))
@@ -532,7 +539,9 @@ class TypeText(_ScreenTool):
                 clean["target"] = self._point_target(element)
         else:
             clean["target"] = self._focus_target()
-        if clean["enter"] and isinstance(clean.get("target"), dict):
+        # Un retour à la ligne dans le texte est tapé avec Entrée : même escalade.
+        enters = clean["enter"] or "\n" in clean["text"]
+        if enters and isinstance(clean.get("target"), dict):
             self._mark_submit(clean["target"])
         return clean
 
@@ -602,12 +611,16 @@ class TypeText(_ScreenTool):
                 self._ctx.sleep(0.25)
             else:
                 self._refocus(target)
-            for start in range(0, len(text), _CHUNK):
+            for piece in _PIECES.findall(text):
                 self._backend.check_guard()  # arrêt entre deux morceaux
                 problem = self._still(target, self._backend.active_window())
                 if problem:
                     return _err(problem)
-                self._backend.type_text(text[start : start + _CHUNK])
+                if piece == "\n":
+                    self._backend.key("Return")
+                    self._ctx.sleep(_SETTLE_LINE)
+                else:
+                    self._backend.type_text(piece)
             if args.get("enter"):
                 self._backend.key("Return")
             suffix = tr(" puis Entrée") if args.get("enter") else ""

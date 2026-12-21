@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from core.logger import get_logger
-from tools.computer.screen import Element, Rect, Window
+from tools.computer.screen import VALUE_READ_MAX, Element, Rect, Window
 
 _log = get_logger("myosd.computer.a11y")
 
@@ -91,7 +91,6 @@ MAX_SECONDS = 2.0
 MAX_DEPTH = 40
 MAX_CHILDREN = 400
 MAX_ELEMENTS = 220
-_VALUE_READ_MAX = 400  # caractères lus au plus dans un champ / document
 
 # Variables passées aux applications lancées par My_OS (open_app) pour qu'elles
 # exposent leur arbre : Chromium et Electron ne lisent l'état de l'accessibilité
@@ -467,7 +466,7 @@ class _LibAtspiAdapter:
             return ""
         try:
             count = self._atspi.Text.get_character_count(node)
-            return self._atspi.Text.get_text(node, 0, min(count, _VALUE_READ_MAX)) or ""
+            return self._atspi.Text.get_text(node, 0, min(count, VALUE_READ_MAX)) or ""
         except Exception:  # noqa: BLE001  # pylint: disable=broad-exception-caught
             return ""
 

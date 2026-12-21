@@ -215,7 +215,7 @@ MESSAGES: dict[str, str] = {
     "Tape un texte au clavier, dans l'élément donné ou là où est le curseur.": (
         "Types text on the keyboard, into the given element or where the cursor is."
     ),
-    "Texte à taper": "Text to type",
+    "Texte, sauts de ligne compris": "Text, line breaks included",
     "Appuyer sur Entrée après": "Press Enter afterwards",
     "Appuie sur une touche ou une combinaison : « ctrl+s », « Entrée », « Échap », "
     "« alt+F4 », « Tab ».": (
@@ -346,6 +346,7 @@ MESSAGES: dict[str, str] = {
     "titre": "heading",
     "barre d'état": "status bar",
     "texte lu": "OCR text",
+    "{count} lignes": "{count} lines",
     "focus": "focused",
     "coché": "checked",
     "sélectionné": "selected",

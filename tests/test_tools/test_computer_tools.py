@@ -8,6 +8,8 @@ la nouvelle observation (texte + capture pour le modèle).
 # pylint: disable=missing-function-docstring
 from __future__ import annotations
 
+import pytest
+
 from tests.test_tools.computer_fakes import (
     POPUP_PID,
     FakeBackend,
@@ -173,6 +175,35 @@ def test_saisie_longue_decoupee_en_morceaux() -> None:
     chunks = [a[1] for a in backend.actions if a[0] == "type"]
     assert "".join(chunks) == text
     assert max(len(c) for c in chunks) <= 16
+
+
+@pytest.mark.parametrize("text", ["pain\nlait\n\nœufs", "pain\r\nlait\r\n\r\nœufs"])
+def test_retour_a_la_ligne_tape_avec_entree(text: str) -> None:
+    # « xdotool type » envoie Linefeed, que GTK ignore : tout arrivait sur une ligne.
+    backend = _editor()
+    result = _run(backend, "type_text", {"text": text})
+    assert result.success
+    enter = ("key", "Return", 1)
+    typed = [("type", "pain"), enter, ("type", "lait"), enter, enter, ("type", "œufs")]
+    assert backend.actions == typed
+
+
+def test_fenetre_fermee_par_un_retour_a_la_ligne_rien_de_plus_n_est_tape() -> None:
+    # Entrée peut fermer un dialogue : la suite n'ira pas dans la fenêtre dessous.
+    backend = _editor()
+    tools = screen_tools(backend)
+    backend.observe()
+    args = tools["type_text"].normalize_args({"text": "nom\nrm -rf x"})
+    original = backend.key
+
+    def key_then_close(combo: str, *, repeat: int = 1) -> None:
+        original(combo, repeat=repeat)
+        backend.windows_list = [make_window(99, "myos@myos: ~", app="Xfce4-terminal")]
+
+    backend.key = key_then_close  # type: ignore[method-assign]
+    result = tools["type_text"].run(args)
+    assert not result.success
+    assert backend.actions == [("type", "nom"), ("key", "Return", 1)]
 
 
 def test_caracteres_de_controle_refuses() -> None:

@@ -71,6 +71,7 @@ def quoted(text: str) -> str:
 # Longueurs maximales dans le texte envoyé au modèle (le reste est coupé « … »).
 _NAME_MAX = 80
 _VALUE_MAX = 160
+VALUE_READ_MAX = 400  # caractères lus au plus dans un champ / document (accessibilité)
 _TITLE_MAX = 90
 
 
@@ -190,6 +191,17 @@ def describe_window(window: Window) -> str:
     return tr("« {title} » ({app})", title=title, app=app)
 
 
+def _line_count(element: Element) -> int:
+    """Lignes du texte d'un champ, 0 si une seule (ou inconnu : texte lu en partie).
+
+    La valeur affichée tient sur une ligne : sans ce nombre, « pain⏎lait » se lit
+    « pain lait », et le modèle croit que son retour à la ligne n'a rien fait."""
+    if element.role != "text_field" or len(element.value) >= VALUE_READ_MAX:
+        return 0
+    breaks = element.value.count("\n")
+    return breaks + 1 if breaks else 0
+
+
 def describe_element(element: Element) -> str:
     """Rôle, nom, valeur et états d'un élément, sur une ligne."""
     parts = [element.label]
@@ -203,6 +215,9 @@ def describe_element(element: Element) -> str:
     states = [
         tr(label) for state, label in STATE_LABELS.items() if state in element.states
     ]
+    lines = _line_count(element)
+    if lines:
+        states.insert(0, tr("{count} lignes", count=lines))
     if states:
         parts.append(f"({', '.join(states)})")
     return " ".join(parts)

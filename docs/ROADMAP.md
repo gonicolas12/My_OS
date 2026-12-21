@@ -791,12 +791,14 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   journal reste `/var/log/Xorg.0.log` (seul celui d'un serveur lancé sans root passe
   dans `~/.local/state/xorg`). Déconnexion puis reconnexion rapide, deux fois : popup et
   daemon reviennent.
-- [ ] **Trouvé pendant ces essais, et antérieur à cette version** : les retours à la ligne
-  d'un texte tapé par `type_text` se perdent (2 000 caractères demandés, 1 973 tapés, tout
+- [x] **Trouvé pendant ces essais, et antérieur à cette version** : les retours à la ligne
+  d'un texte tapé par `type_text` se perdaient (2 000 caractères demandés, 1 973 tapés, tout
   sur une ligne). `xdotool type` envoie la touche « Linefeed » (code 109), que GTK ignore,
   au lieu d'Entrée (code 36) ; même résultat sur l'ISO v1.13 publiée (Xorg 21.1.26).
-  Correctif à faire à part : taper une vraie Entrée peut envoyer un formulaire, l'escalade
-  d'`enter` doit donc s'appliquer aussi aux retours à la ligne.
+  Corrigé : chaque retour à la ligne est tapé avec Entrée, et l'escalade d'`enter` s'y
+  applique (dans un champ de formulaire, Entrée peut l'envoyer). L'observation de l'écran
+  donne aussi le nombre de lignes d'un champ : elle montrait « pain » puis « lait » comme
+  « pain lait », et le modèle croyait son retour à la ligne sans effet.
 - [x] **Ollama 0.40.24** (llama.cpp b13085 → b13448) : deux changements visent la lecture
   du prompt sur processeur, AVX-VNNI pour les modèles Q4_K
   ([#33343](https://github.com/ggml-org/llama.cpp/pull/33343)) et la lecture du cache K/V

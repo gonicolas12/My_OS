@@ -823,7 +823,10 @@ COMPUTER_TOOLS_SCHEMA: list[dict[str, Any]] = [
         "type_text",
         N_("Tape un texte au clavier, dans l'élément donné ou là où est le curseur."),
         {
-            "text": {"type": "string", "description": N_("Texte à taper")},
+            "text": {
+                "type": "string",
+                "description": N_("Texte, sauts de ligne compris"),
+            },
             "element": _ELEMENT,
             "enter": {"type": "boolean", "description": N_("Appuyer sur Entrée après")},
         },
