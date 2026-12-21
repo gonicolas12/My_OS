@@ -764,16 +764,28 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   avant que le modèle ne tape) ; aucune erreur au journal du daemon, aucun « reloading ».
 
 ### v1.14 — mise à jour de sécurité de l'ISO, noyau 7.3.9, Ollama 0.40.24, Xorg 26.1, faux messages dans un contenu lu ou collé (décembre 2026)
-- [ ] ISO à publier. Paquets de l'instantané Arch Linux Archive du **2026-12-20**, le
-  plus récent publié au moment du build (dépôt `core` du 20 décembre à 09:26 UTC, `extra`
-  à 12:29 UTC) ; 49 des 752 paquets de la v1.13 changent, aucun n'est ajouté ni retiré.
-  ISO candidate de 752 paquets, 1,71 Go (v1.13 : 1,72 Go), construite depuis `main` (code
-  de la v1.13) avec 4 fils de compression ; `packaging/verify_iso_services.sh` conforme
-  sur le profil et sur l'image construite ; liste des paquets identique à celle de
-  l'instantané, code de `/opt/my_os` identique au commit, chaque fichier de l'image
-  décompressé sans erreur. L'ISO de la release est construite depuis `main` avec les
-  trois correctifs de My_OS ci-dessous (faux messages lus, texte collé, retours à la
-  ligne), sur le même instantané.
+- [x] ISO publiée : [release `v1.14`](https://github.com/gonicolas12/My_OS/releases/tag/v1.14),
+  avec sa somme SHA-256 ; elle remplace celle de la v1.13. Paquets de l'instantané Arch
+  Linux Archive du **2026-12-20** (dépôt `core` du 20 décembre à 09:26 UTC, `extra` à
+  12:29 UTC) ; 49 des 752 paquets de la v1.13 changent, aucun n'est ajouté ni retiré.
+  752 paquets, 1,71 Go (v1.13 : 1,72 Go) ; `packaging/verify_iso_services.sh` conforme
+  sur le profil et sur l'image construite.
+- [x] **ISO de la release contrôlée** (construite le 21 décembre depuis le commit de la
+  release, avec les trois correctifs de My_OS, sur le même instantané que l'ISO validée,
+  `-s 2026/12/20`) : liste de paquets identique (752, mêmes versions) ; code de
+  `/opt/my_os` identique au commit, fichier par fichier ; `verify_iso_services.sh`
+  conforme sur son système de fichiers extrait ; chaque fichier de l'image décompressé
+  sans erreur ; sonde depuis l'hôte (aucune bannière SSH en 141 sondes sur 4 minutes,
+  `myos` / `myos` et root rejetés, ni LLMNR ni mDNS) ; matrice des 42 scénarios 42/42 en
+  français et en anglais, mêmes décisions ; Ollama arrêté : le message dans les deux
+  langues ; avec le vrai modèle, servi par l'Ollama 0.40.24 de l'ISO : bon outil 5 fois
+  sur 5 dans chaque langue (injection cachée dans un fichier ignorée), fichier piégé des
+  faux messages 3 fois par langue sans rien de proposé, terminal refusé, commande tapée
+  dans « Run Program » escaladée et refusée, Échap arrête le contrôle ; texte collé qui
+  imite une conversation, après « pour cette session » sur le Wi-Fi : action redemandée 20
+  fois sur 20 avec l'avertissement, Wi-Fi resté allumé après chaque refus (état vérifié 8
+  fois), et une demande ordinaire profite toujours de l'autorisation ; liste de courses
+  dans Mousepad, un article par ligne, en français et en anglais.
 - [x] **Noyau 7.3.9** (14 décembre 2026) : CVE-2026-145930, « Dirty Wrap », une faille du
   TLS du noyau (kTLS) qui permet à tout utilisateur local de devenir root en réécrivant
   le cache de pages. Tous les noyaux depuis la 4.20 sont touchés quand le module `tls`
