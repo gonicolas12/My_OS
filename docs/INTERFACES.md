@@ -652,8 +652,8 @@ illisible pour Ollama) est redemandée une fois, puis lève `UnreadableResponse`
 
 **Réponse incomplète.** Un flux d'Ollama coupé avant son fragment `done` est incomplet,
 même en HTTP 200. Trois formes, les deux premières mesurées en décembre 2026 (Ollama
-0.40.22, lib `ollama` 0.6.3 et 0.6.5) : Ollama arrêté ou planté en pleine réponse
-(`systemctl stop ollama` compris) ferme la connexion, d'où `httpx.RemoteProtocolError`
+0.40.22 et 0.40.24, lib `ollama` 0.6.3 et 0.6.5) : Ollama arrêté ou planté en pleine
+réponse (`systemctl stop ollama` compris) ferme la connexion, d'où `httpx.RemoteProtocolError`
 (ou `httpx.ReadError`) ; llama-server mort en pleine génération fait envoyer une erreur
 dans le flux, d'où `ResponseError` sans code HTTP (`status_code` -1, « an error was
 encountered while running the model: unexpected EOF »), Ollama restant joignable ; enfin

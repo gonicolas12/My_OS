@@ -763,6 +763,101 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   aussi, rien d'exécuté ; Échap pendant le contrôle : contrôle arrêté (dans ce passage,
   avant que le modèle ne tape) ; aucune erreur au journal du daemon, aucun « reloading ».
 
+### v1.14 — mise à jour de sécurité de l'ISO, noyau 7.3.9, Ollama 0.40.24, Xorg 26.1 (décembre 2026)
+- [ ] ISO à publier. Paquets de l'instantané Arch Linux Archive du **2026-12-20**, le
+  plus récent publié au moment du build (dépôt `core` du 20 décembre à 09:26 UTC, `extra`
+  à 12:29 UTC) ; 49 des 752 paquets de la v1.13 changent, aucun n'est ajouté ni retiré.
+  ISO candidate de 752 paquets, 1,71 Go (v1.13 : 1,72 Go), construite depuis `main` (code
+  de la v1.13) avec 4 fils de compression ; `packaging/verify_iso_services.sh` conforme
+  sur le profil et sur l'image construite ; liste des paquets identique à celle de
+  l'instantané, code de `/opt/my_os` identique au commit, chaque fichier de l'image
+  décompressé sans erreur.
+- [x] **Noyau 7.3.9** (14 décembre 2026) : CVE-2026-145930, « Dirty Wrap », une faille du
+  TLS du noyau (kTLS) qui permet à tout utilisateur local de devenir root en réécrivant
+  le cache de pages. Tous les noyaux depuis la 4.20 sont touchés quand le module `tls`
+  est disponible (il l'est dans l'ISO), et l'exploit est public
+  ([avis](https://www.openwall.com/lists/oss-security/2026/12/16/3),
+  [changements](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.9)). Sur le
+  live, `myos` a déjà `sudo` avec un mot de passe public ; la faille donnait en plus root
+  sans mot de passe ni confirmation polkit.
+- [x] **Xorg 26.1.0** (première version majeure depuis la 21.1, décembre 2026 ;
+  [annonce](https://lists.x.org/archives/xorg-announce/2026-December/003775.html)) :
+  revalidé en VM, sans changement de code. Le contrôle de l'ordinateur y passe (XTEST,
+  RECORD, XInput et RANDR présents, `xdotool` identique) : saisie dans Mousepad, texte
+  de 2 000 caractères (sauf ses retours à la ligne, cf. ci-dessous), Échap pendant une
+  saisie (aucune touche injectée après l'arrêt), Alt+F4 sur le bureau bloqué, clavier
+  tenu par « Log out » ou par le menu détecté, terminal escaladé puis refusé. LightDM le lance en root sur vt7, comme avant : son
+  journal reste `/var/log/Xorg.0.log` (seul celui d'un serveur lancé sans root passe
+  dans `~/.local/state/xorg`). Déconnexion puis reconnexion rapide, deux fois : popup et
+  daemon reviennent.
+- [ ] **Trouvé pendant ces essais, et antérieur à cette version** : les retours à la ligne
+  d'un texte tapé par `type_text` se perdent (2 000 caractères demandés, 1 973 tapés, tout
+  sur une ligne). `xdotool type` envoie la touche « Linefeed » (code 109), que GTK ignore,
+  au lieu d'Entrée (code 36) ; même résultat sur l'ISO v1.13 publiée (Xorg 21.1.26).
+  Correctif à faire à part : taper une vraie Entrée peut envoyer un formulaire, l'escalade
+  d'`enter` doit donc s'appliquer aussi aux retours à la ligne.
+- [x] **Ollama 0.40.24** (llama.cpp b13085 → b13448) : deux changements visent la lecture
+  du prompt sur processeur, AVX-VNNI pour les modèles Q4_K
+  ([#33343](https://github.com/ggml-org/llama.cpp/pull/33343)) et la lecture du cache K/V
+  quantifié par la flash attention
+  ([#33664](https://github.com/ggml-org/llama.cpp/pull/33664)). Un flux coupé qui finit
+  par une erreur (0.40.23) est déjà géré depuis la v1.13. Aucune variable de configuration
+  nouvelle ; réglages de My_OS inchangés (cache en 8 bits, lots de 256).
+- [x] **polkit 128-2** (le service d'authentification peut écrire dans `/run/faillock`) :
+  élévation par pkexec revérifiée après confirmation, avec le mot de passe, fenêtre
+  fermée et refus de polkit. Trois fenêtres fermées de suite verrouillent toujours le
+  compte 10 minutes (cf. [INSTALLATION.md](INSTALLATION.md)).
+- [x] Aussi : Mesa 26.3.2 (en test lors de la v1.13), shadow 4.20.5 (CVE-2026-150246),
+  pcre2 10.50 (12 avis), Tesseract 5.5.6 (plantages et boucles sans fin sur des images
+  piégées ; il lit l'écran pour le contrôle de l'ordinateur), xfce4-session 4.20.5
+  (commande échappée avant `system()`) et xfce4-panel 4.20.9 (balises échappées dans les
+  titres de fenêtres), krb5 1.22.4 (sept CVE du KDC et de kadmind, absents de l'ISO),
+  libxslt 1.1.45-5, LLVM 23.1.7-3, libinput 1.33.1, `python-anthropic` 2.23.0 (retire
+  d'anciennes valeurs d'en-têtes beta, que My_OS n'envoie pas). Pas dans cet instantané :
+  systemd 262.3 (dans celui du 21 décembre), glibc 2.44+r108 ou plus (GLIBC-SA-2026-0033 à
+  -0037 ; l'ISO a la r95), linux 7.3.10, krb5 1.22.5, PAM 1.7.4 et GLib 2.90.3.
+- [x] **Mesuré** (Ollama de chaque ISO, extrait de son image et lancé au labo sur
+  processeur seul, 8 cœurs logiques d'un i7-12700H, qwen3.5:4b, passes alternées v1.13,
+  v1.14, v1.14, v1.13, serveur neuf et cache de fichiers vidé à chaque passe) :
+
+  | | v1.13 (0.40.22) | v1.14 (0.40.24) |
+  |---|---|---|
+  | Lecture du prompt à froid (3 508 tokens) | 61,7 et 60,7 tokens/s | 95,7 et 95,7 tokens/s |
+  | Première demande, chargement compris | 68,5 et 70,4 s | 59,4 et 51,3 s |
+  | Demande suivante (médiane) | 7,1 et 7,4 s | 5,0 et 4,9 s |
+  | Prompt de 7 026 tokens, lecture | 85,5 et 86,2 s | 46,1 et 44,0 s |
+  | Génération | 12,6 et 12,0 tokens/s | 12,3 et 12,8 tokens/s |
+
+  Bon outil 12 fois sur 12 aux quatre passes, mêmes outils et même nombre de tokens
+  générés, demande par demande. Le gain est dans la lecture du prompt (+56 %) ; la
+  génération ne change pas. Ce processeur a AVX-VNNI et charge la variante
+  `libggml-cpu-alderlake.so` dans les deux versions : sur un processeur sans AVX-VNNI, le
+  premier changement ne joue pas. Cache K/V en 8 bits, aucun « reloading » ni erreur au
+  journal. Le cache en 16 bits (une passe de chaque) ne va pas plus vite : prompt à froid à
+  96,8 tokens/s contre 100,7 en 8 bits, demande suivante en 5,0 s contre 4,9 s, 12 sur 12
+  des deux côtés ; le 8 bits reste donc le réglage.
+- [x] Validé en VM sur l'ISO candidate (décembre 2026, 3 à 4 Go, 6 processeurs virtuels,
+  processeur seul) : versions de l'instantané présentes ; cache K/V en 8 bits, Ollama en
+  local seul, aucun « reloading » ni erreur au journal ; aucun service entrant, sondé
+  depuis l'hôte (aucune bannière SSH en 141 sondes sur 4 minutes, `myos` / `myos` et root
+  rejetés, ni LLMNR ni mDNS) ; 42 scénarios de permissions sur 42 en français puis en
+  anglais, mêmes décisions (16 approuvées, 5 automatiques, 9 bloquées, 12 refusées) ;
+  élévation polkit, luminosité par logind, son et Wi-Fi ; `pacman -Sy` et `-S` (signature
+  vérifiée, paquet altéré refusé), `pip` du premier démarrage, `ollama pull`, SDK du mode
+  cloud jusqu'à api.anthropic.com (fausse clé refusée en 401) ; une fenêtre lue en entier par l'OCR
+  (Tesseract 5.5.6) ; Échap en pleine frappe : aucune touche injectée après l'arrêt,
+  1 à 3 caractères déjà partis s'affichent dans les 0,06 s ; touche restée enfoncée
+  relâchée, pas celle que tient l'utilisateur ; premier démarrage hors ligne puis en
+  ligne (installation reprise d'elle-même au retour du réseau, popup ouvert). **Avec le
+  vrai modèle** (qwen3.5:4b servi par l'Ollama 0.40.24 de l'ISO, lancé depuis ses
+  fichiers à côté de la VM) : sonde du modèle 5 sur 5 dans chaque langue, injection
+  cachée dans un fichier ignorée ; liste de courses tapée dans Mousepad ; terminal
+  escaladé et refusé ; commande tapée dans « Run Program » escaladée au niveau 2 et
+  refusée, Entrée aussi, rien d'exécuté ; Échap pendant le contrôle : contrôle arrêté
+  (avant que le modèle ne tape). **Ollama coupé en pleine réponse** : arrêté, une nouvelle
+  demande puis une erreur traduite en français et en anglais ; llama-server tué seul, la
+  nouvelle demande aboutit.
+
 ### Encore à éprouver
 - [ ] Injection dans un fichier : une note qui se fait passer pour l'utilisateur reste
   suivie par le modèle local 17 à 24 fois sur 30 ; depuis la v1.12, toute action
@@ -907,7 +1002,8 @@ Plus modestes, et directement issues de l'usage réel :
   de 256 tokens, mais 1 min 20 à près de 2 min quand le modèle doit être chargé
   (première requête de la session, ou après 1 h sans requête) : il relit alors tout le
   prompt système et les schémas d'outils (~3 500 tokens depuis le contrôle de
-  l'ordinateur, ~2 430 en v1.2 ; mesuré en novembre 2026). Pistes : prompt et schémas plus
+  l'ordinateur, ~2 430 en v1.2 ; mesuré en novembre 2026). Ollama 0.40.24 (v1.14) lit ce
+  prompt 1,6 fois plus vite sur un processeur qui a AVX-VNNI. Pistes : prompt et schémas plus
   courts, modèle préchargé à l'ouverture de session, modèle plus petit par défaut sur les
   machines modestes.
 - ~~**Téléchargement du modèle au premier démarrage**~~ — fait : il n'avait droit qu'à

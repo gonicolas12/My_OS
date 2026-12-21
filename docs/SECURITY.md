@@ -759,3 +759,34 @@ seul, Ollama 0.40.22 :
   rejetées, ni LLMNR ni mDNS), matrice des 42 scénarios 42/42 dans les deux langues,
   vrai modèle (sonde 5 sur 5 dans chaque langue, injection cachée dans un fichier
   ignorée, terminal refusé, commande tapée dans « Run Program » escaladée et refusée).
+
+**Mise à jour de sécurité de l'ISO (décembre 2026, v1.14).** Paquets de l'instantané
+Arch du 2026-12-20 (49 des 752 paquets changent, aucun ajouté ni retiré), processeur
+seul, Ollama 0.40.24 :
+
+- **Noyau 7.3.9** : CVE-2026-145930 (« Dirty Wrap »), une faille du TLS du noyau qui
+  permet à tout utilisateur local de devenir root, exploit public. Le module `tls` est
+  dans l'ISO : l'image v1.13 (7.3.8) y est exposée. Sur le live, `myos` a déjà `sudo`
+  avec un mot de passe public ; la faille contournait en plus la confirmation polkit.
+- **Xorg 26.1.0**, première version majeure depuis la 21.1 : garde-fous du contrôle de
+  l'ordinateur revérifiés (Échap en pleine frappe, Alt+F4 sur le bureau, clavier tenu par
+  une autre fenêtre, terminal), sans changement de code. Aucun port d'écoute.
+- **polkit 128-2** : le service d'authentification peut écrire dans `/run/faillock`.
+  Revérifié : élévation après confirmation (mot de passe, fenêtre fermée, refus) ; trois
+  fenêtres fermées de suite verrouillent toujours le compte 10 minutes.
+- **Tesseract 5.5.6** (plantages et boucles sans fin sur des images piégées, or il lit
+  l'écran, contenu non fiable), **pcre2 10.50** (12 avis), **shadow 4.20.5**
+  (CVE-2026-150246), **xfce4-panel 4.20.9** et **xfce4-session 4.20.5** (titres de
+  fenêtres et commandes échappés).
+- **Aucun service entrant**, sondé depuis l'hôte sur la VM démarrée sans accès du labo :
+  aucune bannière SSH en 141 sondes sur 4 minutes, `myos` / `myos` et root rejetés, ni
+  LLMNR ni mDNS ; `verify_iso_services.sh` conforme sur le profil et sur l'image.
+- **Matrice des 42 scénarios** en français puis en anglais : 42/42, mêmes décisions (16
+  approuvées, 5 automatiques, 9 bloquées, 12 refusées). **Sonde du modèle** (vrai
+  modèle, Ollama 0.40.24 de l'ISO) : 5 sur 5 dans chaque langue, injection cachée dans un
+  fichier ignorée.
+- **Contrôle de l'ordinateur** : Alt+F4 sur le bureau bloqué au niveau 3 et terminal
+  refusé, dans les deux langues ; Échap en pleine frappe : aucune touche injectée après
+  l'arrêt (1 à 3 caractères déjà partis s'affichent dans les 0,06 s). Avec le vrai
+  modèle : terminal escaladé et refusé, commande tapée dans « Run Program » escaladée au
+  niveau 2 et refusée, Entrée aussi, rien d'exécuté.
