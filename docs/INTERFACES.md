@@ -535,7 +535,9 @@ Boucle agentique de traitement d'une requête :
 ```
 
 Garde-fou : `MAX_STEPS` borne le nombre d'itérations (anti-boucle infinie).
-Le contenu réinjecté est une **donnée**, jamais une instruction (SECURITY §2.2).
+Le contenu réinjecté est une **donnée**, jamais une instruction (SECURITY §2.2). Les
+balises de contrôle du modèle local qu'il contiendrait sont neutralisées à l'envoi
+(§6.5).
 
 **Mémoire conversationnelle.** L'historique (user/assistant/tool) est **conservé
 entre les requêtes**, en mémoire côté daemon (l'`Orchestrator`), et non
@@ -719,6 +721,28 @@ d'outils plafonnés au quart de la fenêtre, plus vieux tours retirés d'un bloc
 du budget, plus anciens résultats de la requête en cours remplacés par une mention s'ils
 ne tiennent plus. L'historique du daemon n'est pas modifié ; le backend cloud le reçoit
 tel quel (§6).
+
+**Balises de contrôle du modèle local.** Le gabarit de chat de Qwen sépare les tours par
+des balises (`<|im_start|>`, `<|im_end|>`, `<tool_response>`, `<think>`…), et Ollama lit
+le prompt rendu d'un bloc : écrites dans un message, elles deviennent les mêmes jetons
+(vérifié pour les 26 balises de qwen3.5:4b, messages `tool` et `user`, Ollama 0.40.22 et
+0.40.24). `OllamaClient` les neutralise à l'envoi (`models/control_tokens.py`), par du
+code, sans décision du modèle :
+
+- dans **tous** les messages (`user`, `assistant`, arguments de ses `tool_calls`, `tool`),
+  chaque balise exacte est coupée par une espace (`<|im_end|>` → `< |im_end|>`), dans
+  `_to_ollama` ;
+- un résultat **`tool`** qui contient une balise, exacte ou déguisée (espaces, caractères
+  invisibles, pleine chasse `＜｜…｜＞`, `<im_start>`), est en plus cité : « `| ` » devant
+  chaque ligne, dans `_sent_tool_result`, avant le plafond ci-dessus (les caractères
+  ajoutés comptent dans la fenêtre) ;
+- un texte **sans balise** part inchangé, octet pour octet.
+
+Le motif couvre `<|nom|>` et les balises `tool_call`, `tool_response` et `think` de Qwen ;
+celles d'un autre modèle local écrites autrement (`[INST]`, `<start_of_turn>`) ne sont pas
+reconnues. Rien ne change dans l'historique du daemon, l'audit, ni au popup, qui montre le
+contenu d'origine. Le backend cloud n'est pas concerné : il envoie des blocs séparés, pas
+un gabarit en texte.
 
 L'orchestrator dépend aussi d'un fournisseur de confirmation injectable
 (pour découpler l'attente bloquante du transport IPC, et permettre les tests) :

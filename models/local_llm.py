@@ -15,8 +15,10 @@ Pour l'activer côté VM :
 
 Sécurité (cf. SECURITY §2.2) : le contenu de fichiers lu par le LLM via
 ``read_file`` est une **donnée** ; le prompt système le rappelle pour
-limiter l'injection de prompt indirecte. Les permissions restent appliquées
-côté orchestrator quelle que soit la « décision » du modèle.
+limiter l'injection de prompt indirecte, et les balises de contrôle du modèle
+qu'elle contiendrait sont neutralisées à l'envoi (:mod:`models.control_tokens`). Les
+permissions restent appliquées côté orchestrator quelle que soit la « décision » du
+modèle.
 
 **Langue.** Un prompt système par langue (:mod:`models.prompts`), et les
 descriptions des outils traduites (:func:`tools_schema`) : le modèle reçoit ceux de
@@ -36,6 +38,7 @@ from typing import TYPE_CHECKING, Any
 from core.i18n import N_, SUPPORTED_LANGUAGES, current_language, tr, translate
 from core.logger import get_logger
 from daemon.orchestrator import ModelUnavailable, Plan, TokenCallback, ToolCall
+from models.control_tokens import cut_control_tokens, cut_in_value, quote_marked_text
 from models.model_pull import is_model_missing, model_not_installed
 from models.prompts import system_prompt
 
@@ -113,17 +116,27 @@ def _to_ollama(messages: list[dict], *, with_image: bool = False) -> list[dict]:
       gabarit de Qwen 3.5 la place dans la réponse de l'outil (vérifié avec
       Ollama 0.40.6 : +922 tokens, texte de l'image lu par le modèle). Seule la
       dernière capture de l'historique est jointe (cf. :func:`_last_capture_only`).
+
+    Aucune balise de contrôle du modèle ne sort d'un message : seules celles du
+    gabarit séparent les tours (:func:`models.control_tokens.cut_control_tokens`). Un
+    contenu lu qui en contient est en plus cité, avant d'être mesuré et plafonné (cf.
+    :func:`_sent_tool_result`).
     """
     out: list[dict] = []
     for message in _last_capture_only(messages):
         role = message.get("role")
-        content = str(message.get("content", ""))
+        content = cut_control_tokens(str(message.get("content", "")))
         if role == "assistant":
             entry: dict = {"role": "assistant", "content": content}
             tool_calls = message.get("tool_calls") or []
             if tool_calls:
                 entry["tool_calls"] = [
-                    {"function": {"name": call.tool, "arguments": call.args}}
+                    {
+                        "function": {
+                            "name": cut_control_tokens(call.tool),
+                            "arguments": cut_in_value(call.args),
+                        }
+                    }
                     for call in tool_calls
                 ]
             out.append(entry)
@@ -131,7 +144,7 @@ def _to_ollama(messages: list[dict], *, with_image: bool = False) -> list[dict]:
             entry = {
                 "role": "tool",
                 "content": content,
-                "tool_name": str(message.get("tool", "")),
+                "tool_name": cut_control_tokens(str(message.get("tool", ""))),
             }
             image = message.get("image")
             if with_image and isinstance(image, bytes):
@@ -410,12 +423,20 @@ def _message_tokens(message: dict, *, with_image: bool = False) -> int:
     return tokens
 
 
-def _cap_tool_output(message: dict, max_chars: int) -> dict:
-    """Le message tel qu'envoyé : un résultat d'outil garde au plus ``max_chars``
-    caractères, et la coupure est signalée au modèle."""
-    content = str(message.get("content", ""))
-    if message.get("role") != "tool" or len(content) <= max_chars:
+def _sent_tool_result(message: dict, max_chars: int) -> dict:
+    """Le message tel qu'envoyé : un résultat d'outil qui contient une balise de
+    contrôle est cité (:func:`models.control_tokens.quote_marked_text`), puis garde au
+    plus ``max_chars`` caractères, et la coupure est signalée au modèle.
+
+    Citer d'abord : les « | » ajoutés comptent dans la place prise, sans quoi un
+    fichier de milliers de lignes vides déborderait de la fenêtre."""
+    if message.get("role") != "tool":
         return message
+    original = str(message.get("content", ""))
+    start = original[:max_chars]  # seule partie envoyée, donc seule partie examinée
+    content = quote_marked_text(start) + original[max_chars:]
+    if len(content) <= max_chars:
+        return message if content == original else {**message, "content": content}
     note = tr(
         "\n[... résultat tronqué pour la fenêtre de contexte : {kept} caractères "
         "sur {total} ...]",
@@ -993,7 +1014,8 @@ class OllamaClient:  # pylint: disable=too-many-instance-attributes
         système, règles et outils compris) et la réponse s'arrête net quand la
         fenêtre est pleine. Ici :
 
-        - chaque résultat d'outil est plafonné, coupure signalée au modèle ;
+        - chaque résultat d'outil est plafonné, coupure signalée au modèle, et cité s'il
+          contient une balise de contrôle (cf. :func:`_sent_tool_result`) ;
         - au-delà du budget, les plus anciens tours partent en entier, jusqu'à la
           moitié du budget : le début de ce qui est envoyé reste ensuite le même
           d'une requête à l'autre, et Ollama reprend ce qu'il a déjà lu au lieu de
@@ -1006,7 +1028,7 @@ class OllamaClient:  # pylint: disable=too-many-instance-attributes
         L'historique du daemon n'est jamais modifié : seul l'envoi est ajusté.
         """
         sent = _last_capture_only(
-            [_cap_tool_output(m, prompt.tool_max_chars) for m in messages]
+            [_sent_tool_result(m, prompt.tool_max_chars) for m in messages]
         )
         sizes = [_message_tokens(m, with_image=with_image) for m in sent]
         turns = [i for i, m in enumerate(messages) if m.get("role") == "user"]
