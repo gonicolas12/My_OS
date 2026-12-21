@@ -581,6 +581,8 @@ modèle local réel (qwen3.5:4b, sur la carte graphique du PC de test) :
   confirmation renforcée de « Submit ». Entrée dans un champ d'une ligne est désormais
   jugée comme le clic du bouton sensible que montre la fenêtre (niveau 2, bouton nommé
   dans la confirmation) ; le prompt demande aussi de remplir un formulaire sans Entrée.
+  Depuis la v1.14, un retour à la ligne dans le texte à taper est aussi tapé avec Entrée,
+  et jugé de la même façon ; la fenêtre visée est revérifiée avant chaque ligne.
   Démo refaite dans les deux langues : champs remplis sans Entrée, envoi confirmé.
 
 **Mise à jour de sécurité de l'ISO (novembre 2026, v1.7).** Sur l'ISO de l'instantané

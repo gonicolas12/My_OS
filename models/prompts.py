@@ -188,8 +188,8 @@ liste les fenêtres [wN] et les éléments visibles de la fenêtre active, numé
 - Agis par numéro : click(element), type_text(text, element), press_keys \
 (« ctrl+s », « Entrée »), scroll, focus_window(window). Chaque action renvoie la \
 nouvelle observation : utilise toujours les numéros de la DERNIÈRE.
-- Un long texte (plus de quelques lignes) se tape en plusieurs appels type_text \
-successifs, un paragraphe ou une strophe à la fois.
+- Liste ou texte : un seul type_text, avec ses sauts de ligne ; long (plus de \
+quelques lignes), un appel par paragraphe ou strophe.
 - Formulaire : pas d'Entrée dans un champ (elle l'envoie), clique sur son bouton.
 - N'écris rien entre deux actions : appelle directement l'outil suivant (chaque \
 phrase retarde l'action). Vérifie l'effet de chaque action dans l'observation ; \
@@ -210,8 +210,8 @@ lists the windows [wN] and the visible elements of the active window, numbered [
 - Act by number: click(element), type_text(text, element), press_keys \
 (“ctrl+s”, “Enter”), scroll, focus_window(window). Each action returns the \
 new observation: always use the numbers from the LATEST one.
-- A long text (more than a few lines) is typed in several successive type_text \
-calls, one paragraph or one stanza at a time.
+- A list or a text: a single type_text, with its line breaks; long (more than a \
+few lines), one call per paragraph or stanza.
 - Forms: no Enter in a field (it submits the form), click its button.
 - Write nothing between two actions: call the next tool directly (every \
 sentence delays the action). Check the effect of each action in the observation; \

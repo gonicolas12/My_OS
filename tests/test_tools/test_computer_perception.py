@@ -20,6 +20,7 @@ from tools.computer.accessibility import (
 )
 from tools.computer.ocr import TesseractOCR, merge_wrapped, ocr_elements, parse_tsv
 from tools.computer.screen import (
+    VALUE_READ_MAX,
     Observation,
     Rect,
     describe_element,
@@ -49,6 +50,27 @@ def test_description_d_un_element() -> None:
     assert describe_element(field_) == "champ de texte « Nom » = « Alice » (focus)"
     off = make_element("button", "", Rect(0, 0, 10, 10), states=("disabled",))
     assert describe_element(off) == "bouton (sans nom) (inactif)"
+
+
+@pytest.mark.parametrize(
+    ("value", "states", "expected"),
+    [
+        ("pain\nlait", ("focused",), "= « pain lait » (2 lignes, focus)"),
+        ("pain\n", (), "= « pain » (2 lignes)"),
+        ("pain lait", (), "= « pain lait »"),
+        # Texte lu en partie : nombre de lignes inconnu.
+        ("a\n" * (VALUE_READ_MAX // 2), (), "…"),
+    ],
+)
+def test_nombre_de_lignes_d_un_champ(
+    value: str, states: tuple[str, ...], expected: str
+) -> None:
+    rect = Rect(0, 0, 10, 10)
+    text = describe_element(
+        make_element("text_field", "", rect, states=states, value=value)
+    )
+    assert expected in text
+    assert ("lignes" in text) is ("lignes" in expected)
 
 
 def _observation(elements: list, *, active: bool = True) -> Observation:

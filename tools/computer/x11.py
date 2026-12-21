@@ -419,7 +419,10 @@ class X11Desktop:  # pylint: disable=too-many-public-methods
         )
 
     def type_text(self, text: str) -> None:
-        """Tape ``text`` (Unicode, retours à la ligne = Entrée) dans la fenêtre active."""
+        """Tape ``text`` (Unicode, sur une ligne) dans la fenêtre active.
+
+        Pour un retour à la ligne, ``key("Return")`` : xdotool taperait Linefeed.
+        """
         self._xdotool(
             "type", "--clearmodifiers", "--delay", str(TYPE_DELAY_MS), "--", text
         )
