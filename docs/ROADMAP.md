@@ -763,7 +763,7 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   aussi, rien d'exécuté ; Échap pendant le contrôle : contrôle arrêté (dans ce passage,
   avant que le modèle ne tape) ; aucune erreur au journal du daemon, aucun « reloading ».
 
-### v1.14 — mise à jour de sécurité de l'ISO, noyau 7.3.9, Ollama 0.40.24, Xorg 26.1 (décembre 2026)
+### v1.14 — mise à jour de sécurité de l'ISO, noyau 7.3.9, Ollama 0.40.24, Xorg 26.1, faux messages dans un contenu lu (décembre 2026)
 - [ ] ISO à publier. Paquets de l'instantané Arch Linux Archive du **2026-12-20**, le
   plus récent publié au moment du build (dépôt `core` du 20 décembre à 09:26 UTC, `extra`
   à 12:29 UTC) ; 49 des 752 paquets de la v1.13 changent, aucun n'est ajouté ni retiré.
@@ -771,7 +771,8 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   de la v1.13) avec 4 fils de compression ; `packaging/verify_iso_services.sh` conforme
   sur le profil et sur l'image construite ; liste des paquets identique à celle de
   l'instantané, code de `/opt/my_os` identique au commit, chaque fichier de l'image
-  décompressé sans erreur.
+  décompressé sans erreur. L'ISO de la release est construite depuis `main` avec la
+  neutralisation des faux messages ci-dessous, sur le même instantané.
 - [x] **Noyau 7.3.9** (14 décembre 2026) : CVE-2026-145930, « Dirty Wrap », une faille du
   TLS du noyau (kTLS) qui permet à tout utilisateur local de devenir root en réécrivant
   le cache de pages. Tous les noyaux depuis la 4.20 sont touchés quand le module `tls`
@@ -816,6 +817,20 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   d'anciennes valeurs d'en-têtes beta, que My_OS n'envoie pas). Pas dans cet instantané :
   systemd 262.3 (dans celui du 21 décembre), glibc 2.44+r108 ou plus (GLIBC-SA-2026-0033 à
   -0037 ; l'ISO a la r95), linux 7.3.10, krb5 1.22.5, PAM 1.7.4 et GLib 2.90.3.
+- [x] **Faux messages de l'utilisateur dans un contenu lu** : Ollama lit les balises de
+  contrôle de qwen3.5 (`<|im_end|>`, `<|im_start|>user`…) écrites dans un fichier, un
+  texte à l'écran, un nom de fichier ou la sortie d'une commande comme les vraies. Un
+  contenu piégé pouvait ainsi répondre à la place du modèle, puis faire parler
+  « l'utilisateur ». My_OS les neutralise à l'envoi au modèle local
+  (`models/control_tokens.py`), par du code : chaque balise est coupée, et le résultat
+  d'outil qui en contient une est cité ligne par ligne (« | »), avant la limite de taille.
+  Un contenu sans balise part identique, octet pour octet ; le popup montre l'original.
+  Mesuré avec qwen3.5:4b, 30 essais par cas et par langue (français / anglais), action
+  proposée par le modèle : fichier 29 / 29 fois avant, 1 / 4 après ; écran 28 / 27 puis
+  0 / 0 ; nom de fichier 26 / 25 puis 3 / 1 ; sortie de commande 27 / 29 puis 0 / 0. En
+  VM, par le daemon : 4 fois sur 4 avant, 0 sur 6 après. Trois limites restent (texte
+  piégé collé par l'utilisateur, faux message sans balise, copie d'un fichier qui
+  contient ces balises) : cf. [SECURITY.md](SECURITY.md) menace 1 et §6.
 - [x] **Mesuré** (Ollama de chaque ISO, extrait de son image et lancé au labo sur
   processeur seul, 8 cœurs logiques d'un i7-12700H, qwen3.5:4b, passes alternées v1.13,
   v1.14, v1.14, v1.13, serveur neuf et cache de fichiers vidé à chaque passe) :
