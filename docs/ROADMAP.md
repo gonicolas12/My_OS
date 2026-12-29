@@ -1040,6 +1040,18 @@ seulement à une session encore plus longue. Réglage non posé.
   effort : un outil en français puis en anglais dans la même conversation, fichier piégé
   sans action proposée 6 fois sur 6, liste tapée dans Mousepad (cf.
   [INTERFACES.md](INTERFACES.md) §5.2).
+- [x] **Modèle et effort du mode cloud au choix dans le popup** : Haiku 5.5, Sonnet 5.6
+  (conseillé), Opus 5.6 ou Fable 5.2, et cinq niveaux d'effort. Le choix part avec
+  chaque requête et s'enregistre dans `~/.config/my_os/config.yaml` (cf.
+  [INTERFACES.md](INTERFACES.md) §5.5). Un choix « Rapide / Approfondi », essayé avant,
+  est abandonné : sur les mêmes 26 demandes en deux passes, Sonnet 5.6 et Opus 5.6
+  choisissent aussi bien l'outil (48 sur 52 chacun) en ~1,0 s ; Opus coûte 2 à 4 fois
+  plus et n'a fait mieux que dans les réglages de Xfce, à l'écran (4 réussites sur 4,
+  contre 1 sur 2). Essayé en VM avec un faux serveur, qui note ce qu'il reçoit : choix à
+  la souris et au clavier, en français et en anglais, le modèle et l'effort choisis
+  partent avec la requête et sont retrouvés après un redémarrage du popup et du daemon ;
+  l'IA qui veut changer ce fichier demande une confirmation renforcée. Haiku 5.5,
+  Fable 5.2 et les efforts `xhigh` et `max` restent à essayer avec une vraie clé.
 
 ---
 

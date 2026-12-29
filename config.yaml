@@ -61,7 +61,12 @@ model:
   # Modèle Claude utilisé quand une requête est routée vers le cloud (opt-in PAR
   # requête via le toggle du popup, cf. docs/INTERFACES.md §5). La CLÉ API n'est
   # JAMAIS ici : elle se saisit dans le popup et vit dans le trousseau (keyring).
+  # Le bouton du modèle, à côté de « Cloud », change le modèle et l'effort à tout
+  # moment : ce choix est enregistré dans ~/.config/my_os/config.yaml, qui l'emporte.
   cloud_model: claude-sonnet-5-6
+  # Effort de réflexion : low | medium | high | xhigh | max. Laissé commenté : celui
+  # conseillé pour le modèle (medium ; high pour Claude Fable 5.2).
+  # cloud_effort: medium
 
 # Contrôle de l'ordinateur (session X11) : le modèle voit l'écran et agit à la souris
 # et au clavier, quand une demande passe par une application graphique. Rien ne se

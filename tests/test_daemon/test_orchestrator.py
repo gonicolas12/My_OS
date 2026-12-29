@@ -1074,12 +1074,14 @@ class _FakeRouter:
         self._cloud_model = cloud_model
         self._available = available
         self.gets = 0
+        self.asked: tuple[object, object] | None = None
 
     def is_available(self) -> bool:
         return self._available
 
-    def get_cloud_model(self) -> object:
+    def get_cloud_model(self, model: object = None, effort: object = None) -> object:
         self.gets += 1
+        self.asked = (model, effort)
         return self._cloud_model
 
 
@@ -1111,6 +1113,24 @@ def test_use_cloud_route_vers_le_backend_cloud(audit: AuditLog) -> None:
     # Notice in-transcript : l'envoi au cloud est visible dans la conversation.
     assert _notices(replies) == [("info", "☁ Requête envoyée au cloud (Claude).")]
     assert replies[-1]["type"] == "done"
+
+
+def test_modele_et_effort_de_la_requete_transmis_au_routeur(audit: AuditLog) -> None:
+    router = _FakeRouter(_ScriptedModel([Plan(narration="ok")] * 2), available=True)
+    orch = _cloud_orch(_ScriptedModel([]), router, audit)
+    message = {
+        "id": "m1",
+        "content": "q",
+        "use_cloud": True,
+        "cloud_model": "claude-opus-5-6",
+        "cloud_effort": "high",
+    }
+    orch.handle(message, lambda _r: None)
+    assert router.asked == ("claude-opus-5-6", "high")
+
+    # Requête sans choix (autre client IPC) : la configuration décide.
+    orch.handle({"id": "m2", "content": "q", "use_cloud": True}, lambda _r: None)
+    assert router.asked == (None, None)
 
 
 def test_use_cloud_false_reste_local_meme_si_routeur_disponible(

@@ -278,7 +278,8 @@ d'élévation et écran verrouillé ne sont jamais touchés.
 
 **Mode cloud (optionnel) :** activez « ☁ Cloud » sous la zone de saisie, puis saisissez
 votre clé API Anthropic (stockée dans le trousseau) ; un indicateur signale que **cette**
-requête part au cloud. Conseil : `Ctrl+L` avant, pour minimiser les données envoyées.
+requête part au cloud. Le bouton à côté choisit le modèle Claude et son effort de
+réflexion. Conseil : `Ctrl+L` avant, pour minimiser les données envoyées.
 
 ---
 
@@ -382,12 +383,14 @@ My_OS/
 │   ├── local_llm.py          # Qwen/Ollama (défaut)
 │   ├── prompts.py            # prompts système, un par langue
 │   ├── cloud_router.py       # routeur + API Anthropic (opt-in)
+│   ├── cloud_models.py       # modèles Claude du menu, efforts de réflexion
 │   ├── secrets.py            # clé API via keyring
 │   └── stub_model.py         # backend de règles (tests / sans Ollama)
 ├── ui/                       # Couche 4 — popup Qt
 │   ├── popup.py              # fenêtre PySide6, client IPC, états de la fenêtre
 │   ├── chat_view.py          # conversation : bulles, réponses, cartes d'outils
 │   ├── composer.py           # zone de saisie (Cloud, clé API, envoi)
+│   ├── model_menu.py         # choix du modèle Claude et de son effort
 │   ├── window_chrome.py      # barre de titre (menu de langue) + redimensionnement
 │   ├── markdown_render.py    # markdown sans HTML ni image (QTextBrowser)
 │   ├── confirm_dialog.py     # dialogue de confirmation

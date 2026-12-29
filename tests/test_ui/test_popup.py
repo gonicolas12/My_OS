@@ -20,7 +20,7 @@ QtCore = pytest.importorskip("PySide6.QtCore")
 QtGui = pytest.importorskip("PySide6.QtGui")
 QtWidgets = pytest.importorskip("PySide6.QtWidgets")
 
-from core.config import Config
+from core.config import Config, ModelConfig, load_config, user_config_path
 from ui.chat_view import AssistantMessage, Notice, UserMessage
 from ui.confirm_dialog import ConfirmDialog
 from ui.popup import (
@@ -224,6 +224,75 @@ def test_cloud_avec_cle_affiche_bandeau_et_pastille(
     assert popup.title_bar.mode_pill.property("mode") == "cloud"
     _send(popup, "q")
     assert _client(popup).sent[-1]["use_cloud"] is True
+
+
+def _cloud_on(popup: Popup, monkeypatch: object) -> None:
+    monkeypatch.setattr("ui.popup.secrets.has_api_key", lambda: True)
+    _client(popup).connect_daemon()
+    popup.composer.cloud_toggle.click()
+
+
+def test_modele_choisi_affiche_envoye_et_enregistre(
+    popup: Popup, monkeypatch: object
+) -> None:
+    client = _client(popup)
+    _cloud_on(popup, monkeypatch)
+    assert "Claude Sonnet 5.6" in popup._cloud_banner.text()
+    assert not user_config_path().exists()  # rien n'est écrit sans un choix
+
+    popup.composer.model_button.model_actions["claude-opus-5-6"].trigger()
+    popup.composer.model_button.effort_actions["high"].trigger()
+
+    assert "Claude Opus 5.6" in popup._cloud_banner.text()
+    assert "claude-opus-5-6" in popup.title_bar.mode_pill.toolTip()
+    _send(popup, "q")
+    sent = client.sent[-1]
+    assert (sent["cloud_model"], sent["cloud_effort"]) == ("claude-opus-5-6", "high")
+    # Retrouvé au prochain démarrage, du popup comme du daemon.
+    model = load_config().model
+    assert (model.cloud_model, model.cloud_effort) == ("claude-opus-5-6", "high")
+
+
+def test_modele_absent_d_une_requete_locale(popup: Popup) -> None:
+    _client(popup).connect_daemon()
+    _send(popup, "q")
+    assert not {"cloud_model", "cloud_effort"} & _client(popup).sent[-1].keys()
+
+
+def test_modele_de_la_configuration_repris(app: object, settings: object) -> None:
+    config = Config(model=ModelConfig(cloud_model="claude-sonnet-5-5"))
+    widget = Popup(config, session_type="x11", client=FakeClient(), settings=settings)
+    try:
+        choice = widget.composer.model_button
+        assert (choice.model, choice.effort) == ("claude-sonnet-5-5", None)
+        assert "Claude Sonnet 5.5" in widget._cloud_banner.text()
+    finally:
+        widget.deleteLater()
+
+
+def test_effort_inconnu_en_configuration(app: object, settings: object) -> None:
+    config = Config(model=ModelConfig(cloud_effort="extreme"))
+    widget = Popup(config, session_type="x11", client=FakeClient(), settings=settings)
+    try:
+        assert widget.composer.model_button.effort == "medium"
+    finally:
+        widget.deleteLater()
+
+
+def test_choix_non_enregistre_signale_mais_actif(
+    popup: Popup, monkeypatch: object
+) -> None:
+    def refuse(_model: str, _effort: str | None) -> None:
+        raise OSError("disque plein")
+
+    warnings: list[str] = []
+    monkeypatch.setattr("ui.popup.save_cloud_choice", refuse)
+    monkeypatch.setattr(Popup, "_warn", lambda self, title, text: warnings.append(text))
+    _cloud_on(popup, monkeypatch)
+    popup.composer.model_button.model_actions["claude-opus-5-6"].trigger()
+    assert len(warnings) == 1 and "disque plein" in warnings[0]
+    _send(popup, "q")
+    assert _client(popup).sent[-1]["cloud_model"] == "claude-opus-5-6"
 
 
 def test_saisie_de_cle_au_dessus_du_popup(popup: Popup, monkeypatch: object) -> None:

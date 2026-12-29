@@ -3,7 +3,11 @@
 # pylint: disable=missing-function-docstring
 from __future__ import annotations
 
+import os
 from pathlib import Path
+
+import pytest
+import yaml
 
 from core import config as config_module
 from core.config import (
@@ -11,6 +15,8 @@ from core.config import (
     _deep_merge,
     default_audit_db_path,
     load_config,
+    save_cloud_choice,
+    user_config_path,
 )
 
 
@@ -131,3 +137,121 @@ def test_audit_db_hors_du_dossier_du_code(monkeypatch) -> None:
     path = default_audit_db_path()
     assert path == Path.home() / ".local" / "share" / "my_os" / "audit.db"
     assert project_root not in path.parents
+
+
+# ---------- modèle et effort choisis dans le popup ----------
+
+
+@pytest.fixture
+def fichiers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """``config.yaml`` et ``config.local.yaml`` propres au test ; rend le second."""
+    base, local = tmp_path / "config.yaml", tmp_path / "config.local.yaml"
+    base.write_text("model:\n  cloud_model: claude-sonnet-5-6\n", encoding="utf-8")
+    monkeypatch.setattr(config_module, "_DEFAULT_CONFIG_PATH", base)
+    monkeypatch.setattr(config_module, "_LOCAL_CONFIG_PATH", local)
+    return local
+
+
+def test_fichier_du_popup_a_cote_de_popup_conf(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    assert user_config_path() == tmp_path / "xdg" / "my_os" / "config.yaml"
+    monkeypatch.delenv("XDG_CONFIG_HOME")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    assert user_config_path() == tmp_path / ".config" / "my_os" / "config.yaml"
+
+
+def test_choix_enregistre_puis_relu(fichiers: Path) -> None:
+    assert load_config().model.cloud_effort is None
+    fichiers.write_text(
+        "model:\n  backend: ollama\n  cloud_model: claude-sonnet-5-5\n",
+        encoding="utf-8",
+    )
+    path = save_cloud_choice("claude-opus-5-6", "high")
+
+    assert path == user_config_path()
+    model = load_config().model
+    # Le choix du popup l'emporte ; le reste de config.local.yaml est gardé.
+    assert (model.cloud_model, model.cloud_effort) == ("claude-opus-5-6", "high")
+    assert model.backend == "ollama"
+    # Aucun fichier temporaire ne reste, et les fichiers du dépôt ne bougent pas.
+    assert [entry.name for entry in path.parent.iterdir()] == ["config.yaml"]
+    assert "claude-sonnet-5-5" in fichiers.read_text(encoding="utf-8")
+
+
+def test_choix_sans_effort_efface_l_ancien(fichiers: Path) -> None:
+    save_cloud_choice("claude-opus-5-6", "high")
+    path = save_cloud_choice("claude-sonnet-5-5", None)
+    assert yaml.safe_load(path.read_text(encoding="utf-8")) == {
+        "model": {"cloud_model": "claude-sonnet-5-5"}
+    }
+
+
+def test_autres_cles_du_fichier_gardees_mais_pas_lues(fichiers: Path) -> None:
+    # Fichier du HOME : il ne doit pas pouvoir, par exemple, détourner le modèle local.
+    path = user_config_path()
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "hotkey: <f1>\nmodel:\n  host: http://ailleurs:1\n  cloud_effort: low\n",
+        encoding="utf-8",
+    )
+    config = load_config()
+    assert config.model.cloud_effort == "low"
+    assert config.model.host is None
+    assert config.hotkey == DEFAULT_HOTKEY
+
+    save_cloud_choice("claude-opus-5-6", "max")
+    written = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert written["hotkey"] == "<f1>"
+    assert written["model"]["host"] == "http://ailleurs:1"
+    assert written["model"]["cloud_effort"] == "max"
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["model: [", "- a\n- b\n", "model: texte\n", "model:\n  cloud_model: 12\n", ""],
+)
+def test_fichier_du_popup_inutilisable_ignore(fichiers: Path, content: str) -> None:
+    path = user_config_path()
+    path.parent.mkdir(parents=True)
+    path.write_text(content, encoding="utf-8")
+    assert load_config().model.cloud_model == "claude-sonnet-5-6"
+
+
+def test_fichier_illisible_jamais_ecrase(fichiers: Path) -> None:
+    path = user_config_path()
+    path.parent.mkdir(parents=True)
+    path.write_text("model: [", encoding="utf-8")
+    with pytest.raises(yaml.YAMLError):
+        save_cloud_choice("claude-opus-5-6", "high")
+    assert path.read_text(encoding="utf-8") == "model: ["
+
+
+def test_ecriture_en_echec_garde_l_ancien_choix(
+    fichiers: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = save_cloud_choice("claude-opus-5-6", "high")
+
+    def refuse(_source: object, _target: object) -> None:
+        raise OSError("disque plein")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", refuse)
+        with pytest.raises(OSError, match="disque plein"):
+            save_cloud_choice("claude-haiku-5-5", "low")
+    assert load_config().model.cloud_model == "claude-opus-5-6"
+    assert [entry.name for entry in path.parent.iterdir()] == ["config.yaml"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="liens symboliques")
+def test_fichier_range_derriere_un_lien(fichiers: Path, tmp_path: Path) -> None:
+    real = tmp_path / "dotfiles" / "my_os.yaml"
+    real.parent.mkdir()
+    real.write_text("{}", encoding="utf-8")
+    path = user_config_path()
+    path.parent.mkdir(parents=True)
+    path.symlink_to(real)
+    save_cloud_choice("claude-opus-5-6", "high")
+    assert path.is_symlink()
+    assert "claude-opus-5-6" in real.read_text(encoding="utf-8")

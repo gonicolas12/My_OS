@@ -119,7 +119,9 @@ class Daemon:  # pylint: disable=too-many-instance-attributes
         # une clé saisie dans le popup (trousseau OS). Construit même sans clé : son
         # is_available() reflète dynamiquement la présence de la clé.
         self._cloud_router = CloudRouter(
-            model=config.model.cloud_model, screen_control=config.computer.enabled
+            model=config.model.cloud_model,
+            effort=config.model.cloud_effort,
+            screen_control=config.computer.enabled,
         )
         self._server = IPCServer(
             config.socket_path,
@@ -172,7 +174,8 @@ class Daemon:  # pylint: disable=too-many-instance-attributes
         # de l'ISO), la sonder ouvrirait une invite gnome-keyring à chaque démarrage,
         # qui capture le clavier. La clé n'est lue qu'à la 1re requête cloud.
         _log.info(
-            "Routeur cloud : modèle %s, opt-in par requête (clé lue à la demande)",
+            "Routeur cloud : modèle %s sauf choix fait dans le popup, opt-in par "
+            "requête (clé lue à la demande)",
             self._config.model.cloud_model,
         )
         self._server.start()

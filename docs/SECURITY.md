@@ -96,6 +96,12 @@ Rien de conséquent n'est silencieux.
   message IPC `user_message`. C'est **l'utilisateur** qui décide, jamais le modèle ;
   le local est le défaut. La décision est résolue **une fois par requête** par
   `Orchestrator._select_model` (cf. INTERFACES §5.3).
+- **Modèle et effort choisis par l'utilisateur.** Le menu du popup les joint à la
+  requête et les enregistre dans `~/.config/my_os/config.yaml`. Le modèle n'a aucun
+  outil pour en changer (les fenêtres de My_OS ne sont jamais des cibles du contrôle de
+  l'ordinateur), et ce dossier est un emplacement sensible : y écrire passe au
+  niveau 2, redemandé même après un accord de session. Seuls ces deux réglages sont lus
+  dans ce fichier du HOME (cf. INTERFACES §5.5).
 - **Repli explicite.** Si `use_cloud=True` mais qu'aucune clé n'est configurée (ou
   pas de routeur), la requête est traitée **en local** avec une **notice claire** au
   popup — jamais de bascule cloud silencieuse.

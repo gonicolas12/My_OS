@@ -131,6 +131,7 @@ Un contenu lu peut contenir les balises qui séparent les tours dans le gabarit 
 ### 4.2 · Routeur cloud (`models/cloud_router.py`)
 Aiguille une requête vers le backend local ou cloud (Claude via la lib `anthropic`). Le cloud est **opt-in**, activé par requête. Le routeur :
 - vérifie qu'une clé API est présente (via `models/secrets.py`) ;
+- utilise le modèle et l'effort choisis dans le popup pour cette requête (`models/cloud_models.py`, `ui/model_menu.py`) ;
 - signale visuellement le mode cloud ;
 - journalise les envois.
 
@@ -148,6 +149,7 @@ Interface invoquée au raccourci. Nouvelle vue en PySide6, mais la **logique** d
 | `ui/popup.py` | fenêtre PySide6 : client IPC, routage des messages du daemon vers la bonne réponse, états de la fenêtre (agrandie, plein écran) et mémoire de sa géométrie |
 | `ui/chat_view.py` | conversation : bulle de l'utilisateur, réponse en streaming, cartes d'outils et de code, notices, écran d'accueil, défilement collé en bas |
 | `ui/composer.py` | zone de saisie multiligne, bascule « ☁ Cloud », clé API, bouton d'envoi |
+| `ui/model_menu.py` | bouton et menu du modèle Claude et de son effort, visibles en mode cloud |
 | `ui/window_chrome.py` | barre de titre (rappel « Échap pour fermer », menu de la langue FR/EN, boutons) et poignées de redimensionnement d'une fenêtre sans cadre système |
 | `ui/markdown_render.py` | découpage texte / blocs de code et mise en forme du markdown (`QTextDocument`, sans HTML brut ni image) |
 | `ui/confirm_dialog.py` | dialogue de confirmation d'action (et d'accord pour le contrôle de l'ordinateur) |
@@ -228,6 +230,7 @@ cette demande. Contrat complet : `INTERFACES.md §11`.
 |--------|----------|
 | Journal d'audit | `~/.local/share/my_os/audit.db` (SQLite) |
 | Configuration | `config.yaml` (versionné) + `config.local.yaml` (surcharges locales, non versionné) |
+| Modèle et effort du mode cloud choisis dans le popup | `~/.config/my_os/config.yaml` (l'emporte sur les deux précédents ; seuls ces deux réglages y sont lus, cf. `INTERFACES.md §5.5`) |
 | Taille, position et état du popup, langue choisie | `~/.config/my_os/popup.conf` (`QSettings`, aucune donnée sensible) |
 | Clé API / secrets | trousseau OS (`keyring`) — **pas** sur disque en clair |
 | Grants de session | en mémoire (réinitialisés à chaque session) |

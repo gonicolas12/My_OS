@@ -220,8 +220,11 @@ class ModelRouter(Protocol):
     def is_available(self) -> bool:
         """``True`` si le cloud est utilisable (une clé API est configurée)."""
 
-    def get_cloud_model(self) -> Model:
-        """Renvoie le :class:`Model` cloud (le construit/cache au besoin)."""
+    def get_cloud_model(self, model: object = None, effort: object = None) -> Model:
+        """Renvoie le :class:`Model` cloud (le construit/cache au besoin).
+
+        ``model`` et ``effort`` viennent de la requête : le routeur les vérifie, et une
+        valeur absente ou invalide laisse la place à la configuration."""
 
 
 class ConfirmationProvider(Protocol):
@@ -653,7 +656,9 @@ class Orchestrator:  # pylint: disable=too-many-instance-attributes
         configurée ; sinon **repli local + notice claire** au popup (jamais de cloud
         silencieux, cf. SECURITY menace 2). Le LLM ne choisit jamais : c'est
         l'utilisateur, via le toggle du popup, qui porte ``use_cloud`` dans le
-        message IPC. Le routeur étant absent (None) → toujours local.
+        message IPC, avec le modèle et l'effort choisis dans l'interface
+        (``cloud_model``, ``cloud_effort``). Le routeur étant absent (None) → toujours
+        local.
         """
         if not message.get("use_cloud"):
             return self._model, False
@@ -662,7 +667,9 @@ class Orchestrator:  # pylint: disable=too-many-instance-attributes
             _notice(reply, msg_id, "warning", tr(_CLOUD_FALLBACK_NOTICE))
             return self._model, False
         try:
-            cloud_model = router.get_cloud_model()
+            cloud_model = router.get_cloud_model(
+                message.get("cloud_model"), message.get("cloud_effort")
+            )
         except Exception as exc:  # noqa: BLE001  # pylint: disable=broad-exception-caught
             # Repli défensif (ex. clé retirée entre le check et la construction).
             _cloud_log.warning("Cloud indisponible (%s) ; repli local", exc)
