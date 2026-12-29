@@ -293,6 +293,8 @@ ACTIVATION_KEYS: frozenset[str] = frozenset({"Return", "KP_Enter", "space"})
 # Paquets dont la suppression rendrait le système inutilisable : la blocklist
 # refuse ``remove_package`` sur ces noms (niveau 3, jamais exécuté). Liste
 # volontairement conservatrice — on bloque le socle, pas chaque dépendance.
+# ``gcc-libs`` est découpé par Arch depuis fin 2026 (``libgcc``, ``libstdc++``…) : les
+# deux noms qui comptent s'y ajoutent, l'ancien reste pour une Arch pas encore à jour.
 CRITICAL_PACKAGES: frozenset[str] = frozenset(
     {
         "base",
@@ -301,6 +303,8 @@ CRITICAL_PACKAGES: frozenset[str] = frozenset(
         "filesystem",
         "gcc-libs",
         "glibc",
+        "libgcc",
+        "libstdc++",
         "linux",
         "linux-firmware",
         "pacman",

@@ -144,6 +144,32 @@ def test_remove_package_d_un_paquet_critique_est_bloque(name: str) -> None:
     assert is_blocked("remove_package", {"name": name}) is True
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "libgcc",
+        "libstdc++",
+        "gcc-libs",
+        " libgcc ",
+        "LibGCC",
+        "\tLIBSTDC++\n",
+        "GCC-Libs",
+    ],
+)
+def test_remove_package_des_bibliotheques_de_gcc_est_bloque(name: str) -> None:
+    # gcc-libs découpé par Arch (annonce du 24/12/2026) : nouveaux noms et ancien.
+    assert is_blocked("remove_package", {"name": name}) is True
+
+
+@pytest.mark.parametrize(
+    "name", ["libstdc++5", "lib32-libgcc", "libgccjit", "libgomp", "gcc"]
+)
+def test_remove_package_d_un_nom_voisin_de_gcc_n_est_pas_bloque(name: str) -> None:
+    # Le nom doit être exact : un paquet ordinaire au nom proche reste supprimable
+    # (niveau 2, confirmation), la liste ne vise que le socle.
+    assert is_blocked("remove_package", {"name": name}) is False
+
+
 def test_remove_package_critique_insensible_a_la_casse_et_aux_espaces() -> None:
     assert is_blocked("remove_package", {"name": " Pacman "}) is True
     assert is_blocked("remove_package", {"name": "SYSTEMD"}) is True
