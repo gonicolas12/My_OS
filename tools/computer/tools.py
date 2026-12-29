@@ -32,7 +32,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import ClassVar
 
 from core.i18n import N_, tr
@@ -292,7 +292,27 @@ class _ScreenTool(BaseTool):  # pylint: disable=abstract-method
         """Cible d'une saisie au clavier : la fenêtre active et son champ focalisé."""
         window = self._backend.active_window()
         focused = self._backend.focused_element() if window else None
-        return self._target(window, element=focused)
+        return self._target(window, element=self._as_read(window, focused))
+
+    def _as_read(
+        self, window: Window | None, element: Element | None
+    ) -> Element | None:
+        """``element`` avec le nom lu dessus (OCR) à la dernière observation, s'il n'en
+        a pas : le focus se relit par l'accessibilité seule, et Entrée sur un
+        bouton-image « Supprimer » se jugerait sinon sans son libellé."""
+        last = self._backend.last
+        if element is None or element.name or last is None or last.active is None:
+            return element
+        if window is None or last.active.id != window.id:
+            return element
+        for seen in last.elements:
+            if (
+                seen.source == "ocr"
+                and seen.role == element.role
+                and seen.rect.overlap_ratio(element.rect) > 0.8
+            ):
+                return replace(element, name=seen.name, source=seen.source)
+        return element
 
     def _mark_submit(self, target: dict) -> None:
         """Entrée dans un champ d'une ligne envoie le formulaire, comme un clic sur son
@@ -347,15 +367,15 @@ class _ScreenTool(BaseTool):  # pylint: disable=abstract-method
         Relu juste avant le clic : une confirmation a pu laisser à l'application le
         temps de changer (liste qui défile, dialogue qui se remplace), et le clic
         tomberait alors sur autre chose que ce que l'utilisateur a approuvé. Un
-        texte lu par OCR n'est pas relu (trop lent) : sa fenêtre l'est toujours.
+        texte lu par OCR n'est pas relu (trop lent) : sa fenêtre l'est toujours, et
+        l'élément sans nom qui le portait doit être encore là, toujours sans nom.
         """
-        if target.get("source") != "a11y" or not target.get("name"):
+        if target.get("role") == "ocr" or not target.get("name"):
             return None
+        name = target["name"] if target.get("source") == "a11y" else ""
         point = int(target["x"]), int(target["y"])
         found = self._backend.accessible_at(*point)
-        same = any(
-            e.name == target["name"] and e.role == target.get("role") for e in found
-        )
+        same = any(e.name == name and e.role == target.get("role") for e in found)
         return None if same else tr(ELEMENT_MOVED)
 
     def _refocus(self, target: dict) -> None:

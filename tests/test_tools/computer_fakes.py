@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from tools.computer.apps import AppEntry
+from tools.computer.ocr import Line
 from tools.computer.screen import Element, Observation, Rect, Window
 from tools.computer.tools import ScreenContext, build_computer_tools
 from tools.computer.x11 import ControlStopped
@@ -148,8 +149,13 @@ class FakeBackend:
         return self.focused
 
     def accessible_at(self, x: int, y: int) -> list[Element]:
+        # Comme l'arbre d'accessibilité : ni texte lu, ni nom lu sur un élément sans nom.
         source = self.elements if self.accessible is None else self.accessible
-        return [e for e in source if e.source == "a11y" and e.rect.contains(x, y)]
+        return [
+            e if e.source == "a11y" else replace(e, name="", source="a11y")
+            for e in source
+            if e.role != "ocr" and e.rect.contains(x, y)
+        ]
 
     def set_exclusions(self, rects: list[Rect]) -> None:
         self.exclusions = list(rects)
@@ -196,6 +202,19 @@ class FakeBackend:
             self.windows_list = [
                 replace(w, active=False) for w in self.windows_list
             ] + [self.new_window_on_launch]
+
+
+def read_line(text: str, rect: Rect) -> Line:
+    """Ligne lue par OCR dans ``rect``, ses mots répartis selon leur longueur."""
+    step = rect.width / len(text)
+    words, start = [], 0
+    for word in text.split():
+        start = text.index(word, start)
+        left = rect.x + round(start * step)
+        width = round(len(word) * step)
+        words.append((word, Rect(left, rect.y, width, rect.height)))
+        start += len(word)
+    return Line(tuple(words))
 
 
 def screen_tools(backend: FakeBackend) -> dict:

@@ -137,6 +137,38 @@ def test_texte_lu_par_ocr_pas_relu_avant_le_clic() -> None:
     assert backend.actions == [("click", 880, 457, "left", 2)]
 
 
+def _named_by_ocr() -> FakeBackend:
+    """Bouton-image sans nom accessible, « Annuler la commande » lu dessus."""
+    button = make_element("button", "Annuler la commande", SAVE, source="ocr")
+    return FakeBackend([make_window()], [button])
+
+
+def test_bouton_nomme_par_ocr_clique_s_il_est_encore_la() -> None:
+    backend = _named_by_ocr()
+    result = _run(backend, "click", {"element": 1})
+    assert result.success and "Annuler la commande" in result.output
+    assert backend.actions == [("click", 740, 415, "left", 1)]
+
+
+@pytest.mark.parametrize(
+    "now",
+    [
+        [],
+        [make_element("button", "Supprimer", SAVE)],
+        [make_element("link", "", SAVE)],
+    ],
+)
+def test_clic_annule_si_le_bouton_nomme_par_ocr_a_change(now: list) -> None:
+    backend = _named_by_ocr()
+    tools = screen_tools(backend)
+    backend.observe()
+    args = tools["click"].normalize_args({"element": 1})
+    backend.accessible = now
+    result = tools["click"].run(args)
+    assert not result.success and result.output == ELEMENT_MOVED
+    assert backend.actions == []
+
+
 def test_clic_apres_l_arret_n_agit_pas() -> None:
     backend = _editor()
     tools = screen_tools(backend)

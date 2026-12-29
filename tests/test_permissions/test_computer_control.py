@@ -27,9 +27,11 @@ from tests.test_tools.computer_fakes import (
     FakeBackend,
     make_element,
     make_window,
+    read_line,
     screen_tools,
 )
 from tools.computer.apps import AppEntry
+from tools.computer.ocr import name_from_text
 from tools.computer.screen import Rect
 
 BUTTON = Rect(700, 400, 80, 30)
@@ -553,6 +555,133 @@ def test_entree_sur_un_bouton_destructeur_comme_son_clic(
     backend = FakeBackend([make_window()], [button], focused=button)
     decision, _ = _decide("press_keys", {"keys": keys}, backend)
     assert decision.risk_level == level
+
+
+# ---- libellé lu à l'image sur un élément sans nom ----------------------------------
+
+
+def _unnamed_backend(
+    text: str, role: str = "button", *, focused: bool = False
+) -> FakeBackend:
+    """Élément que l'application expose sans nom, ``text`` lu dessus par OCR. Le focus,
+    lui, se relit par l'accessibilité seule : sans nom."""
+    states = ("focused",) if focused else ()
+    bare = make_element(role, "", Rect(700, 400, 240, 34), states=states)
+    line = read_line(text, Rect(712, 408, 200, 16))
+    return FakeBackend(
+        [make_window()],
+        name_from_text([bare], [line]),
+        focused=bare if focused else None,
+    )
+
+
+@pytest.mark.parametrize("role", ["button", "icon", "link", "toggle", "tab"])
+@pytest.mark.parametrize(
+    ("text", "level"),
+    [("Supprimer le compte", 2), ("Send request", 2), ("Continuer sans compte", 1)],
+)
+def test_clic_sur_un_element_sans_nom_juge_sur_son_texte(
+    text: str, level: int, role: str
+) -> None:
+    # Vu dans Firefox : un bouton-image « Supprimer le compte » passait au niveau 1.
+    decision, normalized = _decide(
+        "click", {"element": 1}, _unnamed_backend(text, role)
+    )
+    assert decision.risk_level == level
+    assert normalized["target"]["name"] == text
+    assert text in decision.summary
+
+
+def test_clic_sur_un_bouton_relu_de_pres() -> None:
+    # Blanc sur rouge : la fenêtre entière n'en lit rien, ou la fin seulement.
+    place = Rect(712, 408, 200, 16)
+    bare = make_element("button", "", Rect(700, 400, 240, 34))
+    closer = [read_line("Supprimer le compte", place)]
+    for lines in ([], [read_line("le compte", place)]):
+        backend = FakeBackend(
+            [make_window()], name_from_text([bare], lines, closer=closer)
+        )
+        decision, _ = _decide("click", {"element": 1}, backend)
+        assert decision.risk_level == 2
+
+
+def test_clic_sur_un_lien_plus_bas_que_son_texte() -> None:
+    # Firefox : le texte est dans l'image, au-dessus de la boîte du lien.
+    link = make_element("link", "", Rect(700, 473, 213, 22))
+    line = read_line("Supprimer le compte", Rect(712, 434, 188, 18))
+    areas = {link: Rect(700, 400, 213, 95)}
+    backend = FakeBackend([make_window()], name_from_text([link], [line], areas=areas))
+    decision, normalized = _decide("click", {"element": 1}, backend)
+    assert decision.risk_level == 2
+    assert (normalized["target"]["x"], normalized["target"]["y"]) == link.rect.center
+
+
+@pytest.mark.parametrize(
+    ("text", "keys", "level"),
+    [
+        ("Supprimer le compte", "Entrée", 2),
+        ("Supprimer le compte", "space", 2),
+        ("Supprimer le compte", "Tab", 1),
+        ("Continuer", "Entrée", 1),
+    ],
+)
+def test_touche_sur_un_element_sans_nom_comme_son_clic(
+    text: str, keys: str, level: int
+) -> None:
+    backend = _unnamed_backend(text, focused=True)
+    decision, normalized = _decide("press_keys", {"keys": keys}, backend)
+    assert decision.risk_level == level
+    assert normalized["target"]["name"] == text
+
+
+def test_focus_ailleurs_ne_prend_pas_un_nom_deja_lu() -> None:
+    backend = _unnamed_backend("Supprimer le compte", focused=True)
+    # Le focus est passé à un autre bouton sans nom, plus bas : rien n'y a été lu.
+    backend.focused = make_element("button", "", Rect(700, 460, 240, 34))
+    _, normalized = _decide("press_keys", {"keys": "Entrée"}, backend)
+    assert normalized["target"]["name"] == ""
+    # Autre fenêtre que celle de la dernière observation : pas davantage.
+    backend = _unnamed_backend("Supprimer le compte", focused=True)
+    tools = screen_tools(backend)
+    backend.observe()
+    backend.windows_list = [make_window(2, "Autre")]
+    args = tools["press_keys"].normalize_args({"keys": "Entrée"})
+    assert args["target"]["name"] == ""
+
+
+def test_focus_dans_un_champ_ne_prend_pas_le_nom_de_son_bouton() -> None:
+    # Champ de recherche sans nom, avec un bouton-image « Effacer » à l'intérieur.
+    field = make_element("text_field", "", Rect(650, 350, 300, 34))
+    button = make_element("button", "", Rect(880, 354, 66, 26))
+    line = read_line("Effacer", Rect(885, 360, 56, 14))
+    backend = FakeBackend(
+        [make_window()], name_from_text([field, button], [line]), focused=field
+    )
+    assert [e.name for e in backend.elements] == ["", "Effacer"]
+    decision, normalized = _decide("press_keys", {"keys": "space"}, backend)
+    assert decision.risk_level == 1
+    assert normalized["target"]["name"] == ""
+
+
+def test_entree_dans_un_champ_voit_le_bouton_sans_nom() -> None:
+    field = make_element("text_field", "Nom", Rect(650, 350, 300, 30))
+    button = make_element("button", "", BUTTON)
+    line = read_line("Envoyer", Rect(710, 408, 60, 14))
+    backend = FakeBackend(
+        [make_window()], name_from_text([field, button], [line]), focused=field
+    )
+    decision, normalized = _decide("press_keys", {"keys": "Entrée"}, backend)
+    assert decision.risk_level == 2
+    assert normalized["target"]["submits"] == "Envoyer"
+
+
+def test_texte_d_un_document_ne_change_pas_son_niveau() -> None:
+    # Le contenu d'un document est une donnée : y cliquer place le curseur.
+    decision, normalized = _decide(
+        "click", {"element": 1}, _unnamed_backend("Supprimer le compte", "document")
+    )
+    assert decision.risk_level == 1
+    assert normalized["target"]["name"] == ""
 
 
 # ---- Entrée qui enverrait un formulaire (comme le clic de son bouton) -------------

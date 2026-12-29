@@ -109,6 +109,13 @@ class Rect:
             return None
         return Rect(left, top, right - left, bottom - top)
 
+    def union(self, other: Rect) -> Rect:
+        """Plus petit rectangle qui contient les deux."""
+        left, top = min(self.x, other.x), min(self.y, other.y)
+        right = max(self.x + self.width, other.x + other.width)
+        bottom = max(self.y + self.height, other.y + other.height)
+        return Rect(left, top, right - left, bottom - top)
+
     def overlap_ratio(self, other: Rect) -> float:
         """Part de CE rectangle couverte par ``other`` (0 à 1)."""
         inter = self.intersection(other)
@@ -137,7 +144,7 @@ class Element:
     role: str  # clé de ROLE_LABELS
     name: str
     rect: Rect
-    source: str = "a11y"  # « a11y » (arbre d'accessibilité) ou « ocr »
+    source: str = "a11y"  # origine du nom : « a11y » (accessibilité) ou « ocr »
     states: frozenset[str] = frozenset()
     value: str = ""
 

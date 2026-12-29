@@ -945,7 +945,8 @@ overlay garanti sous Wayland.
 Le modèle voit l'écran et agit à la souris et au clavier (session **X11**). Perception
 sans modèle de vision : fenêtres X11 (EWMH), éléments de la fenêtre active lus dans
 l'arbre d'accessibilité AT-SPI, complétés par l'OCR (Tesseract) là où l'application
-n'expose rien ; capture annotée en option. Le modèle agit **par numéro d'élément**.
+n'expose rien, et sur ce qu'elle expose sans nom : un bouton-image porte le texte lu
+dessus, relu de près (`TesseractOCR.read_each`, un seul lancement pour tous). Capture annotée en option. Le modèle agit **par numéro d'élément**.
 
 ### 10.1 · Outils (`tools/computer/tools.py`)
 
@@ -980,7 +981,8 @@ l'écran (une `target` fournie par le modèle est écrasée) : `window`, `window
 `keyboard_grabbed` (un autre programme tient le clavier : menu ouvert, fenêtre « Log
 out » d'Xfce ; `type_text` et `press_keys` autres qu'Échap sont alors bloqués, et une
 action qui demanderait une confirmation aussi, cf. SECURITY menace 5), et selon
-l'outil `role`, `name`, `source` (`a11y`/`ocr`), `x`, `y`, `stop_button` ; pour
+l'outil `role`, `name`, `source` (origine du nom : `a11y`, ou `ocr` s'il est lu à
+l'image), `x`, `y`, `stop_button` ; pour
 `open_app` : `app` (identifiant `.desktop`), `instance` (binaire), `desktop_file`,
 `command` (ligne `Exec`), `terminal` (l'entrée ouvre un terminal : catégorie
 `TerminalEmulator`, lanceur générique ou `Terminal=true`) ; pour `type_text` avec

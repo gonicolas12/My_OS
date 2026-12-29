@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_tools.computer_fakes import make_element, make_window
+from tests.test_tools.computer_fakes import make_element, make_window, read_line
 from tools.computer import backend as backend_module
 from tools.computer.apps import AppCatalog, AppEntry, application_dirs
 from tools.computer.backend import LOCKED_NOTE, DesktopBackend, scope_unit
@@ -395,6 +395,8 @@ class _A11y:
 class _Ocr:
     def __init__(self, lines: list) -> None:
         self.lines = lines
+        self.closer: list = []  # lu bouton par bouton
+        self.asked: list = []
 
     @staticmethod
     def available() -> bool:
@@ -402,6 +404,10 @@ class _Ocr:
 
     def read(self, _image, _region) -> list:
         return self.lines
+
+    def read_each(self, _image, rects: list) -> list:
+        self.asked = rects
+        return self.closer
 
 
 def _backend(
@@ -463,14 +469,52 @@ def test_ocr_complete_l_accessibilite_hors_barre_d_arret(
     monkeypatch.setattr(backend_module, "screen_locked", lambda: False)
     button = make_element("button", "Enregistrer", Rect(700, 400, 80, 30))
     lines = [
-        ("Desktop", Rect(850, 450, 60, 14)),
-        ("Cliquez ici", Rect(1000, 760, 70, 14)),
+        read_line("Desktop", Rect(850, 450, 60, 14)),
+        read_line("Cliquez ici", Rect(1000, 760, 70, 14)),
     ]
     backend, _ = _backend([make_window()], [button], lines=lines, capture_fails=False)
     backend.set_exclusions([Rect(900, 740, 400, 60)])
     observation = backend.observe()
     assert [e.name for e in observation.elements] == ["Enregistrer", "Desktop"]
     assert observation.image is not None and observation.image_size == (1280, 720)
+
+
+def test_observation_nomme_un_bouton_sans_nom_par_son_texte(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pytest.importorskip("PIL.Image")
+    monkeypatch.setattr(backend_module, "screen_locked", lambda: False)
+    button = make_element("button", "", Rect(700, 400, 180, 30))
+    lines = [read_line("Supprimer le compte", Rect(710, 408, 150, 14))]
+    backend, _ = _backend([make_window()], [button], lines=lines, capture_fails=False)
+    (seen,) = backend.observe().elements
+    assert (seen.role, seen.name, seen.source) == (
+        "button",
+        "Supprimer le compte",
+        "ocr",
+    )
+    # L'arbre d'accessibilité, relu avant le clic, l'expose toujours sans nom.
+    assert backend.accessible_at(*button.rect.center) == [button]
+
+
+def test_observation_relit_de_pres_les_boutons_sans_nom(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pytest.importorskip("PIL.Image")
+    monkeypatch.setattr(backend_module, "screen_locked", lambda: False)
+    red = make_element("button", "", Rect(700, 400, 180, 30))
+    link = make_element("link", "", Rect(700, 573, 213, 22))
+    named = make_element("button", "Annuler", Rect(900, 400, 80, 30))
+    above = read_line("Envoyer la demande", Rect(712, 540, 188, 18))
+    backend, _ = _backend(
+        [make_window()], [red, named, link], lines=[above], capture_fails=False
+    )
+    ocr = backend._ocr
+    ocr.closer = [read_line("Effacer tout", Rect(710, 408, 110, 14))]
+    elements = backend.observe().elements
+    assert ocr.asked == [red.rect, Rect(700, 540, 213, 55)]  # jamais « Annuler »
+    names = {e.role: e.name for e in elements if e.source == "ocr" and e.role != "ocr"}
+    assert names == {"button": "Effacer tout", "link": "Envoyer la demande"}
 
 
 def test_elements_accessibles_sous_un_point() -> None:

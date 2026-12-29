@@ -21,7 +21,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from core.logger import get_logger
@@ -84,6 +84,12 @@ _TOPLEVEL_ROLES = frozenset(
 _POPUP_ROLES = frozenset({"window", "menu", "popup menu"})
 # Éléments de menu : un menu ouvert déborde souvent de sa fenêtre.
 _MENU_ROLES = frozenset({"menu", "menu item", "check menu item", "radio menu item"})
+
+# Firefox donne à un lien (ou à un bouton en ligne) sans texte la boîte d'une ligne de
+# texte, même autour d'une image bien plus haute ; l'image exposée dedans a, elle, son
+# vrai cadre : l'élément prend les deux.
+_INLINE_ROLES = frozenset({"link", "button"})
+_DRAWN_ROLES = frozenset({"image", "icon", "section"})
 
 # Bornes du parcours.
 MAX_NODES = 3000
@@ -313,12 +319,15 @@ class AccessibilityReader:
         deadline = time.monotonic() + self._max_seconds
         found: list[Element] = []
         visited = 0
-        stack: list[tuple[Any, int]] = [(root, 0) for root in reversed(roots)]
+        # (nœud, profondeur, position dans ``found`` du lien sans nom qui le contient)
+        stack: list[tuple[Any, int, int | None]] = [
+            (root, 0, None) for root in reversed(roots)
+        ]
         while stack and visited < self._max_nodes and len(found) < MAX_ELEMENTS:
             if time.monotonic() > deadline:
                 _log.info("Parcours AT-SPI interrompu (durée) : %d nœuds", visited)
                 break
-            node, depth = stack.pop()
+            node, depth, owner = stack.pop()
             visited += 1
             try:
                 info = adapter.info(node)
@@ -330,16 +339,23 @@ class AccessibilityReader:
             in_menu = info.role in _MENU_ROLES
             rect = _valid_rect(info.rect, screen if in_menu else bounds)
             if showing and rect is not None:
+                if info.role not in _DRAWN_ROLES:
+                    owner = None
+                elif owner is not None:
+                    drawn = found[owner].rect.union(rect)
+                    found[owner] = replace(found[owner], rect=drawn)
                 element = _element_from(info, rect)
                 if element is not None:
                     found.append(element)
+                    if element.role in _INLINE_ROLES and not element.name:
+                        owner = len(found) - 1
             if depth >= MAX_DEPTH:
                 continue
             try:
                 kids = list(adapter.children(node))
             except Exception:  # noqa: BLE001, S112  # pylint: disable=broad-exception-caught
                 continue
-            stack.extend((kid, depth + 1) for kid in reversed(kids))
+            stack.extend((kid, depth + 1, owner) for kid in reversed(kids))
         return _dedupe(_reading_order(found))
 
     @staticmethod
