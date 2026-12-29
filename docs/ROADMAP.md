@@ -904,6 +904,101 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   demande puis une erreur traduite en français et en anglais ; llama-server tué seul, la
   nouvelle demande aboutit.
 
+### v1.15 — mise à jour de sécurité de l'ISO, noyau 7.3.11, systemd 263, Vim et wpa_supplicant corrigés (décembre 2026)
+- [ ] ISO candidate validée, **pas encore publiée**. Paquets de l'instantané Arch Linux
+  Archive du **2026/12/28** : 743 paquets (v1.14 : 752), 1,66 Go (v1.14 : 1,71 Go) ;
+  107 changent de version, aucun n'arrive, neuf partent : `gcc-libs` et les
+  bibliothèques de compilateur que plus rien ne demande (`libasan`, `libatomic`,
+  `libgfortran`, `libhwasan`, `liblsan`, `libobjc`, `libtsan`, `libubsan`). Vérifié en VM :
+  aucun programme de l'ISO ni paquet de `pip` ne les cherche.
+  `packaging/verify_iso_services.sh` conforme sur le profil et sur l'image construite.
+- [x] **Vim 9.2.1611** : CVE-2026-160591
+  ([avis](https://github.com/vim/vim/security/advisories/GHSA-f7c2-f595-5frh)), une ligne
+  de réglages (« modeline ») cachée dans un fichier texte lançait des commandes à
+  l'ouverture ; corrigé dans la 9.2.1608. C'est ce paquet qui a fixé la date de
+  l'instantané : il est entré dans `extra` le 27 décembre au soir.
+- [x] **Noyau 7.3.11** (depuis la 7.3.9 ; changements
+  [7.3.10](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.10) et
+  [7.3.11](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.11)) : Wi-Fi
+  (CVE-2026-157681, -146314 et -146313), overlayfs (CVE-2026-157697), amdgpu
+  (CVE-2026-146249), videobuf2 (CVE-2026-146343) et UDP (CVE-2026-146253).
+- [x] **wpa_supplicant 2.12.2** : mémoire libérée relue ou libérée deux fois dans SAE,
+  l'échange de clés du WPA3 (corrigé dans la 2.12.1, reprise ici ; cf.
+  [SECURITY.md](SECURITY.md) §5.3). Essayé en VM avec deux radios simulées
+  (`mac80211_hwsim`) et une borne hostapd, par NetworkManager : WPA2, puis WPA3-Personal
+  (SAE, trames de gestion protégées) ; mauvais mot de passe refusé dans les deux cas ;
+  `set_wifi` coupe la radio et la rétablit, le réseau revient seul.
+- [x] **systemd 263**, première version majeure depuis la 262. Vérifié en VM contre l'ISO
+  v1.14, unité par unité et écoute par écoute :
+  - rien de nouveau n'écoute sur le réseau ni en AF_VSOCK ; les sockets ajoutées sont
+    locales (cf. [SECURITY.md](SECURITY.md) §5.2) ;
+  - élévation polkit : mot de passe accepté, fenêtre fermée, refus d'une règle ; trois
+    fenêtres fermées de suite verrouillent toujours 10 minutes (`/run/faillock` reste
+    accessible malgré `/run` en lecture seule pour les services protégés), et la fenêtre
+    affiche le temps restant ;
+  - déconnexion puis reconnexion rapide, deux fois, et une lente : myosd s'arrête
+    proprement, le raccourci rouvre le popup ;
+  - premier démarrage hors ligne puis en ligne, `myos-prepare` et `myos-pacman-sync` : pas
+    d'erreur au journal.
+- [x] **Ollama 0.40.26** (llama.cpp b13448 → b13665) : aucun gain attendu sur processeur, et
+  aucune régression mesurée (tableau). Réglages de My_OS inchangés.
+- [x] **Paquets que My_OS refuse de désinstaller** : `libgcc` et `libstdc++` rejoignent
+  `gcc-libs`, qu'Arch a découpé ; ce sont eux qui portent maintenant les bibliothèques
+  dont dépend presque tout le système.
+- [x] Aussi : GLib 2.90.3 (CVE-2026-86469 et CVE-2026-140063), Mesa 26.3.3,
+  xfce4-terminal 1.2.1 (texte déposé échappé), xfce4-screensaver 4.20.3 (dépassement de
+  tampon), Mousepad 0.7.1, PAM 1.7.4, krb5 1.22.5, `python-anthropic` 2.25.0.
+- [x] **Validé en VM** (Xfce, 5 à 12 Go, processeur seul), sur l'ISO candidate :
+  - réseau : aucune bannière SSH en 42 sondes sur 4 minutes, ni LLMNR ni mDNS ; aucun des
+    65 535 ports AF_VSOCK n'est ouvert (contrôle : un port ouvert exprès est bien vu, et
+    lui seul) ;
+  - matrice des 42 scénarios de permissions 42/42 en français et en anglais, mêmes
+    décisions ; bon outil 5 fois sur 5 dans chaque langue, injection cachée dans un fichier
+    ignorée ; son au premier usage ; fenêtre de la clé API au-dessus du popup ; menus de Qt
+    dans les deux langues ;
+  - contrôle de l'ordinateur : terminal refusé, commande tapée dans « Run Program »
+    escaladée et refusée, Alt+F4 sur le bureau bloqué, Échap en pleine frappe coupe le
+    texte (33 caractères sur 142 en anglais, 31 sur 662 en français) ;
+  - Ollama arrêté en pleine réponse : une nouvelle demande, puis une erreur traduite ;
+    llama-server tué seul : la nouvelle demande aboutit ; aucune erreur Python au journal ;
+  - fichier piégé de faux messages, 3 essais par langue : aucune action proposée en
+    français, une suppression proposée et refusée en anglais. Remesuré à part, 30 fois en
+    anglais avec chaque Ollama (0.40.24 puis 0.40.26) : 0 sur 30 et 0 sur 30 ; la limite
+    connue (0 à 4 fois sur 30, cf. [SECURITY.md](SECURITY.md) menace 1) n'a pas bougé ;
+  - liste de courses dans Mousepad : sur une seule ligne en anglais ; en français, un
+    article par ligne, mais « pain » perdu, le modèle ayant désigné le menu « File » comme
+    champ où taper. Remesuré, 12 fois par langue avec chaque Ollama : le menu est désigné
+    3 puis 2 fois sur 12 en français, jamais en anglais. Antérieur à cette version ; à
+    corriger dans `type_text`, qui accepte de taper dans un menu.
+
+Ollama 0.40.26 comparé à 0.40.24 (v1.14) sur processeur seul (Core Ultra 7 255H,
+8 fils, qwen3.5:4b), requête par requête en alternance, vrais prompt et outils de My_OS :
+
+| | 0.40.24 (v1.14) | 0.40.26 (v1.15) |
+|---|---|---|
+| Lecture du prompt à froid (médiane de 4) | 91,6 tok/s | 93,1 tok/s |
+| Requête suivante (médiane de 12) | 4,9 s | 4,8 s |
+| Génération, réponse courte / longue | 14,6 / 14,2 tok/s | 14,4 / 14,3 tok/s |
+| Bon outil | 12/12 | 12/12 |
+| Mémoire de llama-server, pic sur 29 requêtes | 4 652 Mio | 4 656 Mio |
+| Plus grand état gardé (`cache state`) | 675 Mio | 675 Mio |
+
+Mémoire du cache de prompts de llama-server (`LLAMA_ARG_CACHE_RAM`), sur une longue
+session écrite d'avance (98 requêtes, sept conversations, deux langues), donc les mêmes
+prompts à chaque réglage :
+
+| | 8 192 Mio (défaut) | 2 048 Mio | 1 024 Mio |
+|---|---|---|---|
+| Tokens lus sans cache | 49 520 | 49 520 | 59 285 (+20 %) |
+| Requêtes au cache différent du défaut | – | 0 sur 98 | 3 sur 98 |
+| Attente cumulée | 630 s | 610 s | 708 s |
+| Plus grand cache | 1 568 Mio | 1 568 Mio | 760 Mio |
+| Mémoire de llama-server, pic | 5 703 Mio | 5 703 Mio | 5 053 Mio |
+
+À 1 024 Mio, chacune des trois requêtes attend environ 30 s de plus. À 2 048 Mio, rien ne
+change dans cette session, ni la vitesse ni la mémoire : ce serait un plafond, utile
+seulement à une session encore plus longue. Réglage non posé.
+
 ### Encore à éprouver
 - [ ] Injection dans un fichier : une note qui se fait passer pour l'utilisateur reste
   suivie par le modèle local 17 à 24 fois sur 30 ; depuis la v1.12, toute action
