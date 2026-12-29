@@ -404,6 +404,7 @@ MESSAGES: dict[str, str] = {
     " — Entrée peut déclencher le bouton « {button} »": (
         " — Enter may trigger the “{button}” button"
     ),
+    " — la frappe peut déclencher « {label} »": " — typing may trigger “{label}”",
     " — une autre fenêtre (menu ouvert, « Log out »…) tient le clavier : fermez-la "
     "d'abord par Échap": (
         " — another window (open menu, “Log out”…) holds the keyboard: close it first "
@@ -421,6 +422,17 @@ MESSAGES: dict[str, str] = {
     ),
     "type_text : numéro d'élément inconnu ({number}).": (
         "type_text: unknown element number ({number})."
+    ),
+    "type_text : [{number}] ({role}) n'est pas un champ : rien n'a été cliqué ni tapé.": (
+        "type_text: [{number}] ({role}) is not a field: nothing was clicked or typed."
+    ),
+    "Recommencez avec le numéro d'un champ : {fields}.": (
+        "Try again with the number of a field: {fields}."
+    ),
+    "Aucun champ dans la dernière observation : cliquez d'abord (click) sur ce qui en "
+    "ouvre un, puis tapez.": (
+        "No field in the latest observation: first click (click) what opens one, then "
+        "type."
     ),
     "Texte tapé ({count} caractères){enter}.": "Typed text ({count} characters){enter}.",
     ", focus sur {element}": ", focus on {element}",

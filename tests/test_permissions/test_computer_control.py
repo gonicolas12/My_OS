@@ -54,6 +54,25 @@ def _decide(
     return evaluate(tool, normalized, grants or _granted()), normalized
 
 
+@pytest.mark.parametrize("role", ["menu", "button", "link"])
+def test_saisie_refusee_dans_un_bouton_ne_baisse_pas_le_risque(role: str) -> None:
+    # Le refus vient de l'outil, à l'exécution : la cible reste celle que jugent les
+    # permissions (réglages : niveau 2 ; fenêtre de My_OS : bloquée).
+    def decide(**window: object):
+        element = make_element(role, "Fichier", BUTTON)
+        backend = FakeBackend([make_window(**window)], [element])  # type: ignore[arg-type]
+        return _decide("type_text", {"text": "a", "element": 1}, backend)
+
+    decision, normalized = decide()
+    assert decision.risk_level == 1 and normalized["target"]["role"] == role
+    settings, _ = decide(
+        app="Xfce4-settings-manager", instance="xfce4-settings-manager"
+    )
+    assert (settings.action, settings.risk_level) == ("confirm", 2)
+    popup, _ = decide(pid=POPUP_PID)
+    assert (popup.action, popup.risk_level) == ("blocked", 3)
+
+
 def _app_backend(name: str = "Enregistrer", **window: object) -> FakeBackend:
     return FakeBackend(
         [make_window(**window)],  # type: ignore[arg-type]
@@ -617,6 +636,106 @@ def test_entree_dans_un_document_va_a_la_ligne() -> None:
     )
     decision, _ = _decide("press_keys", {"keys": "Entrée"}, backend)
     assert decision.risk_level == 1
+
+
+# ---- frappe qui actionnerait un élément (comme son clic) --------------------------
+
+_CLICKED_ROLES = ["ocr", "list_item", "icon", "cell", "tree_item", "label", "inconnu"]
+
+
+@pytest.mark.parametrize("role", _CLICKED_ROLES)
+@pytest.mark.parametrize("label", ["Supprimer", "Empty Trash", "Envoyer", "Documents"])
+def test_taper_dans_un_element_comme_son_clic(role: str, label: str) -> None:
+    # type_text clique sur l'élément désigné : jamais un niveau plus bas que click.
+    element = make_element(
+        role, label, BUTTON, source="ocr" if role == "ocr" else "a11y"
+    )
+    backend = FakeBackend([make_window()], [element])
+    clicked, _ = _decide("click", {"element": 1}, backend)
+    typed, normalized = _decide("type_text", {"text": "a", "element": 1}, backend)
+    assert typed.risk_level == clicked.risk_level == (1 if label == "Documents" else 2)
+    if typed.risk_level == 2:
+        assert typed.action == "confirm"  # malgré le contrôle accordé (_granted)
+        assert normalized["target"]["presses"] == label
+        assert typed.summary.endswith(f" — la frappe peut déclencher « {label} »")
+
+
+@pytest.mark.parametrize("role", ["button", "menu_item", "link"])
+def test_rien_a_confirmer_quand_la_frappe_sera_refusee(role: str) -> None:
+    # Refus sans clic à l'exécution : une question pour rien userait l'attention.
+    backend = FakeBackend([make_window()], [make_element(role, "Supprimer", BUTTON)])
+    decision, normalized = _decide("type_text", {"text": "a", "element": 1}, backend)
+    assert decision.risk_level == 1
+    assert "presses" not in normalized["target"]
+
+
+@pytest.mark.parametrize(
+    ("focused", "args", "level"),
+    [
+        ("Supprimer", {"text": "", "enter": True}, 2),
+        ("Supprimer", {"text": " "}, 2),
+        ("Supprimer", {"text": "oui\n"}, 2),
+        ("Supprimer", {"text": "oui\r"}, 2),
+        ("Send", {"text": "a b"}, 2),
+        ("Supprimer", {"text": "oui"}, 1),
+        ("OK", {"text": "a b", "enter": True}, 1),
+    ],
+)
+def test_frappe_sur_un_bouton_focalise_comme_press_keys(
+    focused: str, args: dict, level: int
+) -> None:
+    button = make_element("button", focused, BUTTON, states=("focused",))
+    backend = FakeBackend([make_window()], [button], focused=button)
+    decision, _ = _decide("type_text", args, backend)
+    assert decision.risk_level == level
+    if level == 2:
+        assert decision.action == "confirm"
+        assert f"« {focused} »" in decision.summary
+
+
+@pytest.mark.parametrize("designated", [True, False])
+def test_champ_au_nom_sensible_seule_entree_escalade(designated: bool) -> None:
+    # « Envoyer un message » : y écrire une phrase n'envoie rien, Entrée si, comme
+    # press_keys Entrée dans ce champ.
+    field = make_element(
+        "text_field", "Envoyer un message", BUTTON, states=("focused",)
+    )
+    backend = FakeBackend([make_window()], [field], focused=field)
+    where = {"element": 1} if designated else {}
+    sentence, _ = _decide("type_text", {"text": "Bonjour à tous", **where}, backend)
+    assert sentence.risk_level == 1
+    sent, _ = _decide("type_text", {"text": "Oui", "enter": True, **where}, backend)
+    pressed, _ = _decide("press_keys", {"keys": "Entrée"}, backend)
+    assert sent.risk_level == pressed.risk_level == 2
+
+
+@pytest.mark.parametrize(
+    ("text", "enter", "button", "level"),
+    [
+        ("Smith\t ", False, "Supprimer", 2),
+        ("Smith\t\t\n", False, "Supprimer", 2),
+        ("Smith\t", True, "Submit registration", 2),
+        ("\tDe La Tour", False, "Supprimer", 2),
+        ("Anna Smith\tParis", False, "Supprimer", 1),
+        ("Smith\t ", False, "OK", 1),
+    ],
+)
+def test_tabulation_puis_espace_ou_entree(
+    text: str, enter: bool, button: str, level: int
+) -> None:
+    # Tab quitte le champ : l'espace ou l'Entrée qui suit presse l'élément atteint.
+    args = {"text": text, "element": 1, "enter": enter}
+    decision, _ = _decide("type_text", args, _form_backend(button))
+    assert decision.risk_level == level
+
+
+def test_tabulation_ignore_le_texte_affiche_et_les_champs() -> None:
+    field = make_element("text_field", "Nom", Rect(650, 350, 300, 30))
+    title = make_element("heading", "Supprimer un compte", Rect(650, 300, 300, 30))
+    reply = make_element("text_field", "Envoyer une copie à", BUTTON)
+    backend = FakeBackend([make_window()], [field, title, reply])
+    args = {"text": "Smith\t ", "element": 1}
+    assert _decide("type_text", args, backend)[0].risk_level == 1
 
 
 # ---- confirmation de la session --------------------------------------------------

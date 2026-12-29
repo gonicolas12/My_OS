@@ -54,6 +54,7 @@ from tools.computer.backend import ComputerBackend
 from tools.computer.keys import MAX_REPEAT, combo_parts, parse_combo
 from tools.computer.screen import (
     ROLE_LABELS,
+    VALUE_ROLES,
     Element,
     Rect,
     Window,
@@ -148,7 +149,43 @@ _TYPABLE_CONTROLS = frozenset("\n\t")
 # du dialogue), comme un clic sur son bouton.
 _SUBMITTING_FIELDS = frozenset({"text_field", "password", "spin"})
 _ENTER_KEYS = frozenset({"Return", "KP_Enter"})
+# Éléments qui ne reçoivent jamais de texte : les désigner à type_text les actionnerait
+# (menu ouvert, bouton pressé, lien suivi) et la frappe se perdrait. Les rôles
+# incertains n'y sont pas : texte lu par OCR, cellule, élément de liste (saisie sur
+# place), libellé d'un champ web, icône.
+_NEVER_TYPED = frozenset(
+    {
+        "menu",
+        "menu_item",
+        "button",
+        "toggle",
+        "checkbox",
+        "radio",
+        "tab",
+        "link",
+        "slider",
+    }
+)
+# Où taper à la place, du plus sûr au moins sûr (jamais un terminal, jamais un champ de
+# mot de passe) ; au plus tant de numéros proposés.
+_FIELD_ROLES = (("text_field",), ("document",), ("combo", "spin"))
+_MAX_FIELDS = 5
+# Sans aucun texte de l'écran (une donnée) : des numéros et des rôles seulement.
+_NOT_A_FIELD = N_(
+    "type_text : [{number}] ({role}) n'est pas un champ : rien n'a été cliqué ni tapé."
+)
+_USE_FIELD = N_("Recommencez avec le numéro d'un champ : {fields}.")
+_OPEN_FIELD = N_(
+    "Aucun champ dans la dernière observation : cliquez d'abord (click) sur ce qui en "
+    "ouvre un, puis tapez."
+)
+# Éléments où la frappe s'écrit : ni le clic qui y met le focus ni une espace n'y
+# déclenchent quoi que ce soit, même nommés « Envoyer un message ». Entrée, si.
+_TYPED_ROLES = VALUE_ROLES | {"password"}
+# Éléments que la touche Tab n'atteint pas : du texte affiché.
+_UNREACHED_ROLES = frozenset({"label", "heading", "status"})
 _SUBMITS = N_(" — Entrée peut déclencher le bouton « {button} »")
+_PRESSES = N_(" — la frappe peut déclencher « {label} »")
 # Un autre programme tient le clavier : la raison d'un blocage, dite au modèle.
 _GRABBED = N_(
     " — une autre fenêtre (menu ouvert, « Log out »…) tient le clavier : fermez-la "
@@ -217,6 +254,11 @@ def _in_window(args: dict) -> str:
 def _submits(target: dict) -> str:
     """« — Entrée peut déclencher le bouton « Envoyer » », si Entrée l'enverrait."""
     return tr(_SUBMITS, button=target["submits"]) if target.get("submits") else ""
+
+
+def _presses(target: dict) -> str:
+    """« — la frappe peut déclencher « Supprimer » », si elle l'actionnerait."""
+    return tr(_PRESSES, label=target["presses"]) if target.get("presses") else ""
 
 
 def _grab_note(target: dict) -> str:
@@ -301,22 +343,28 @@ class _ScreenTool(BaseTool):  # pylint: disable=abstract-method
         le note et l'action est escaladée comme son clic. Sans focus connu, rien."""
         if target.get("role") not in _SUBMITTING_FIELDS:
             return
-        last = self._backend.last
-        if last is None or last.active is None or last.active.id != target["window_id"]:
-            return
-        for element in last.elements:
+        for element in self._shown(target):
             if element.role == "button" and is_destructive_label(element.name):
                 target["submits"] = element.name
                 return
 
+    def _shown(self, target: dict) -> list[Element]:
+        """Éléments de la fenêtre visée dans la dernière observation (vide si celle-ci
+        montrait une autre fenêtre)."""
+        last = self._backend.last
+        if last is None or last.active is None or last.active.id != target["window_id"]:
+            return []
+        return last.elements
+
     def escalate(self, args: dict) -> int:
         """Niveau 2 pour un terminal ou un lanceur de commandes, les paramètres du
-        système, Entrée qui enverrait un formulaire au bouton sensible, ou (clic) une
-        action irréversible annoncée par le libellé visé."""
+        système, Entrée qui enverrait un formulaire au bouton sensible, une frappe qui
+        actionnerait un élément sensible, ou (clic) une action irréversible annoncée
+        par le libellé visé."""
         target = args.get("target")
         if not isinstance(target, dict):
             return self.risk_level
-        if target.get("submits"):
+        if target.get("submits") or target.get("presses"):
             return 2
         keys = app_keys(str(target.get("app", "")), str(target.get("instance", "")))
         if (
@@ -543,7 +591,38 @@ class TypeText(_ScreenTool):
         enters = clean["enter"] or "\n" in clean["text"]
         if enters and isinstance(clean.get("target"), dict):
             self._mark_submit(clean["target"])
+        pressed = self._pressed(clean)
+        if pressed:
+            clean["target"]["presses"] = pressed
         return clean
+
+    def _pressed(self, args: dict) -> str:
+        """Libellé destructeur ou sortant (« Supprimer ») que la frappe pourrait
+        actionner comme un clic, vide sinon : même escalade que ``click`` et
+        ``press_keys``. Trois chemins : l'élément désigné, puisque type_text clique
+        dessus ; l'élément qui a le focus, par une espace ou Entrée ; et, après une
+        tabulation dans le texte, un autre élément de la fenêtre."""
+        target = _target_of(args)
+        if not target:
+            return ""
+        role, name = str(target.get("role", "")), str(target.get("name", ""))
+        clicked = "x" in target
+        if clicked and role in _NEVER_TYPED:
+            return ""  # refusé sans clic à l'exécution : rien à confirmer
+        typed = args["text"] + ("\n" if args["enter"] else "")
+        activates = clicked or " " in typed
+        if is_destructive_label(name) and (
+            "\n" in typed or (activates and role not in _TYPED_ROLES)
+        ):
+            return name
+        moved = typed.partition("\t")[2]
+        if " " in moved or "\n" in moved:
+            for element in self._shown(target):
+                if element.role in _TYPED_ROLES or element.role in _UNREACHED_ROLES:
+                    continue
+                if is_destructive_label(element.name):
+                    return element.name
+        return ""
 
     def describe(self, args: dict) -> str | None:
         """« Taper « ls » (puis Entrée) dans « Terminal » (xfce4-terminal) » : le
@@ -565,9 +644,34 @@ class TypeText(_ScreenTool):
                 field=in_field,
                 where=_in_window(args),
             )
-            + _submits(target)
+            + (_submits(target) or _presses(target))
             + _grab_note(target)
         )
+
+    def _fields(self) -> str:
+        """« [7] champ de texte » : où taper dans la dernière observation (le champ qui
+        a le focus s'il y en a un), vide si elle ne montre aucun champ."""
+        last = self._backend.last
+        fields = [
+            (number, element)
+            for number, element in enumerate(last.elements if last else [], start=1)
+            if "disabled" not in element.states
+            and any(element.role in roles for roles in _FIELD_ROLES)
+        ]
+        groups = [[f for f in fields if "focused" in f[1].states]]
+        groups += [[f for f in fields if f[1].role in roles] for roles in _FIELD_ROLES]
+        best = next((group for group in groups if group), [])
+        return ", ".join(f"[{n}] {e.label}" for n, e in best[:_MAX_FIELDS])
+
+    def _not_a_field(self, args: dict, target: dict) -> str | None:
+        """Refus d'un élément désigné qui ne reçoit pas de texte (menu, bouton…)."""
+        role = str(target.get("role", ""))
+        if "x" not in target or role not in _NEVER_TYPED:
+            return None
+        refusal = tr(_NOT_A_FIELD, number=args.get("element"), role=role_label(role))
+        fields = self._fields()
+        advice = tr(_USE_FIELD, fields=fields) if fields else tr(_OPEN_FIELD)
+        return f"{refusal} {advice}"
 
     def run(self, args: dict) -> ToolResult:
         text = str(args.get("text", ""))
@@ -601,6 +705,9 @@ class TypeText(_ScreenTool):
             )
 
         def act() -> ToolResult:
+            refusal = self._not_a_field(args, target)
+            if refusal:
+                return _err(refusal)
             if "x" in target:  # champ désigné : clic pour y mettre le focus
                 x, y = int(target["x"]), int(target["y"])
                 problem = self._still(target, self._backend.window_at(x, y))

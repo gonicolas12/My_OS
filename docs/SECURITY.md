@@ -236,6 +236,17 @@ n'importe quelle action devient un clic.
   (elle enverrait le formulaire, comme son clic ; v1.6), ouverture d'un terminal ou d'un
   lanceur, y compris par leurs raccourcis (Ctrl+Alt+T, Alt+F2, Alt+F3), verrouillage de
   l'écran (Ctrl+Alt+L, Super+L) : un accès refusé ne s'obtient pas par un autre chemin.
+- **Taper n'est pas cliquer.** `type_text` clique sur l'élément désigné pour y mettre le
+  focus. Il refuse donc, sans clic, un élément qui ne reçoit jamais de texte (menu,
+  bouton, case, onglet, lien, curseur) : auparavant, « taper » dans un bouton
+  « Supprimer » le pressait au niveau 1, sans la confirmation que demande `click`. Le
+  refus vient de l'outil, à l'exécution, et le message rendu au modèle ne cite aucun
+  texte de l'écran. Pour les autres éléments, une frappe qui presserait un libellé
+  destructeur ou sortant est escaladée au niveau 2, comme `click` et `press_keys` : le
+  clic sur l'élément désigné (texte lu par OCR, élément de liste, icône, cellule…), une
+  espace ou Entrée quand un tel élément a le focus, et une tabulation suivie d'une
+  espace ou d'Entrée quand la fenêtre en montre un. Écrire une phrase dans un champ
+  nommé « Envoyer un message » reste au niveau 1 ; y taper Entrée, non.
 - **Revérification juste avant d'agir.** La fenêtre visée (et, pour un élément de
   l'arbre d'accessibilité, l'élément lui-même) doit être encore là ; sinon l'action est
   annulée et le modèle doit observer à nouveau.

@@ -956,7 +956,7 @@ de contrôle (§10.3) ; chaque action renvoie la **nouvelle observation**.
 |-------|-----------|-------|
 | `observe_screen` | — | fenêtres `[wN]` + éléments `[N]` de la fenêtre active |
 | `click` | `element`, `double?`, `button?` (`left`/`right`) | clic au centre de l'élément |
-| `type_text` | `text`, `element?`, `enter?` | frappe (dans l'élément, sinon là où est le focus) ; chaque retour à la ligne du texte est tapé avec Entrée |
+| `type_text` | `text`, `element?`, `enter?` | frappe (dans l'élément, sinon là où est le focus) ; chaque retour à la ligne du texte est tapé avec Entrée ; un élément qui ne reçoit jamais de texte (menu, bouton, case, onglet, lien, curseur) est refusé sans clic, avec les numéros des champs où taper |
 | `press_keys` | `keys` (« ctrl+s », « Entrée »), `repeat?` (≤ 20) | combinaison, forme canonique xdotool |
 | `scroll` | `direction`, `amount?` (≤ 15), `element?` | molette |
 | `open_app` | `name` | lance une application installée (fichier `.desktop`) ; déjà ouverte (fenêtre reconnue comme pour les permissions, `app_keys`, hors My_OS), passe à sa fenêtre sans en ouvrir une autre |
@@ -986,7 +986,10 @@ l'outil `role`, `name`, `source` (`a11y`/`ocr`), `x`, `y`, `stop_button` ; pour
 `TerminalEmulator`, lanceur générique ou `Terminal=true`) ; pour `type_text` avec
 `enter` ou un retour à la ligne dans `text`, et `press_keys` Entrée, dans un champ : `submits`, libellé du bouton
 sortant ou destructeur de la fenêtre qu'Entrée déclencherait (escalade au niveau 2,
-comme son clic). La blocklist, l'escalade, la
+comme son clic) ; pour `type_text` : `presses`, libellé sortant ou destructeur que la
+frappe actionnerait (élément désigné qui n'est pas un champ, puisque `type_text` clique
+dessus ; élément focalisé, par une espace ou Entrée ; élément de la fenêtre atteint par
+une tabulation du texte ; même escalade). La blocklist, l'escalade, la
 confirmation et l'audit jugent cette cible ; `run` revérifie juste avant d'agir que la
 fenêtre (et l'élément accessible) visés sont toujours là. Chaque outil décrit son action
 en clair (`describe`, §2) : « Cliquer sur [30] bouton « Envoyer l'inscription » dans
