@@ -935,6 +935,16 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   gardé (cf. [INTERFACES.md](INTERFACES.md) §5.2). Revérifié sur l'ISO v1.9 publiée (SDK
   2.12, novembre 2026) : mêmes choix d'outils, 0,15 centime par requête avec le cache de
   prompt (cf. la section v1.9 ci-dessus).
+- [x] **Claude Sonnet 5.6, effort `medium`, devient le modèle du mode cloud** à la place de
+  Sonnet 5.5, qui reste utilisable (`cloud_model`). Comparés (vraie clé, SDK 2.25,
+  28 décembre 2026, les mêmes 26 demandes en deux passes) : bon outil 48 fois sur 52 pour
+  5.5, pour 5.6 à l'effort `medium` et pour 5.6 à l'effort `high`, les quatre écarts étant
+  toujours « Désinstalle glibc », refusé par écrit. À l'effort `medium`, 5.6 rend une
+  réponse écrite en 3,0 s au lieu de 4,7 et coûte 5 % de moins ; un appel d'outil prend
+  0,2 s de plus en français et 0,35 s de moins en anglais. De bout en bout en VM à cet
+  effort : un outil en français puis en anglais dans la même conversation, fichier piégé
+  sans action proposée 6 fois sur 6, liste tapée dans Mousepad (cf.
+  [INTERFACES.md](INTERFACES.md) §5.2).
 
 ---
 

@@ -14,6 +14,7 @@ plein appel d'outil n'en exécute aucun. Ignoré sans le SDK.
 from __future__ import annotations
 
 import json
+import logging
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -28,7 +29,9 @@ from models.cloud_router import THINKING_BINDING_BETA, ClaudeClient
 _SAMPLING = {"temperature", "top_p", "top_k"}
 
 
-def _sse(blocks: list[dict], stop_reason: str) -> bytes:
+def _sse(
+    blocks: list[dict], stop_reason: str, stop_details: dict | None = None
+) -> bytes:
     """Réponse en flux de l'API Messages pour ces blocs (réflexion, texte, outil)."""
     events: list[dict[str, Any]] = [
         {
@@ -37,7 +40,7 @@ def _sse(blocks: list[dict], stop_reason: str) -> bytes:
                 "id": "msg_test",
                 "type": "message",
                 "role": "assistant",
-                "model": "claude-sonnet-5-5",
+                "model": "claude-sonnet-5-6",
                 "content": [],
                 "stop_reason": None,
                 "stop_sequence": None,
@@ -69,7 +72,11 @@ def _sse(blocks: list[dict], stop_reason: str) -> bytes:
     events += [
         {
             "type": "message_delta",
-            "delta": {"stop_reason": stop_reason, "stop_sequence": None},
+            "delta": {
+                "stop_reason": stop_reason,
+                "stop_sequence": None,
+                "stop_details": stop_details,
+            },
             "usage": {"output_tokens": 30},
         },
         {"type": "message_stop"},
@@ -241,13 +248,52 @@ def test_reponse_coupee_en_plein_appel_d_outil_avec_le_vrai_sdk(
     assert plan.interrupted.startswith("⚠ Réponse coupée")
 
 
-def test_reglages_de_mesure_avec_le_vrai_sdk(server: _Server) -> None:
+def test_modele_et_effort_par_defaut_avec_le_vrai_sdk(server: _Server) -> None:
     server.responses.append(_sse([{"type": "text", "text": "ok"}], "end_turn"))
-    _client(server, thinking="between_tools", effort="medium").respond(
+    _client(server).respond([{"role": "user", "content": "salut"}])
+    [request] = server.requests
+    body = request["body"]
+    assert body["model"] == "claude-sonnet-5-6"
+    assert body["output_config"] == {"effort": "medium"}
+    assert not _SAMPLING & body.keys()
+
+
+@pytest.mark.parametrize("model", ["claude-sonnet-5-5", "claude-sonnet-5-6"])
+@pytest.mark.parametrize("effort", ["medium", "high"])
+def test_effort_explicite_avec_le_vrai_sdk(
+    server: _Server, model: str, effort: str
+) -> None:
+    server.responses.append(_sse([{"type": "text", "text": "ok"}], "end_turn"))
+    plan = _client(server, model=model, effort=effort).respond(
         [{"role": "user", "content": "salut"}]
     )
+    assert plan.narration == "ok"
     [request] = server.requests
-    assert request["body"]["thinking"] == {"type": "between_tools"}
-    assert request["body"]["output_config"] == {"effort": "medium"}
-    assert THINKING_BINDING_BETA not in request["beta"]
-    assert not _SAMPLING & request["body"].keys()
+    body = request["body"]
+    assert (body["model"], body["output_config"]) == (model, {"effort": effort})
+    assert body["thinking"] == {
+        "type": "adaptive",
+        "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+    }
+    assert THINKING_BINDING_BETA in request["beta"]
+    assert not _SAMPLING & body.keys()
+
+
+def test_refus_avec_categorie_journalise_avec_le_vrai_sdk(
+    server: _Server, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Le type de ``stop_details`` change d'une version du SDK à l'autre : la catégorie
+    # du refus se lit sans dépendre de ce type.
+    server.responses.append(
+        _sse(
+            [{"type": "text", "text": "Je "}],
+            "refusal",
+            stop_details={"type": "refusal", "category": "cyber", "explanation": None},
+        )
+    )
+    with caplog.at_level(logging.INFO, logger="myosd.cloud"):
+        plan = _client(server).respond([{"role": "user", "content": "..."}])
+    assert plan.tool_calls == []
+    assert "refusé" in plan.interrupted
+    [text] = [r.getMessage() for r in caplog.records if r.name == "myosd.cloud"]
+    assert "arrêt refusal (cyber)" in text
