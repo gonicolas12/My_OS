@@ -34,7 +34,12 @@ from tools.computer.accessibility import (
 )
 from tools.computer.apps import AppCatalog, AppEntry
 from tools.computer.marks import annotate
-from tools.computer.ocr import TesseractOCR, ocr_elements
+from tools.computer.ocr import (
+    TesseractOCR,
+    drawn_areas,
+    name_from_text,
+    ocr_elements,
+)
 from tools.computer.screen import Element, Observation, Rect, Window
 from tools.computer.x11 import (
     DesktopError,
@@ -214,9 +219,16 @@ class DesktopBackend:  # pylint: disable=too-many-instance-attributes,too-many-p
         else:
             region = screen  # bureau : icônes et panneaux
         if image is not None and self._ocr_mode == "auto" and self._ocr.available():
-            read = ocr_elements(
-                self._ocr.read(image, region), elements, excluded=self._exclusions
+            lines = self._ocr.read(image, region)
+            areas = drawn_areas(image, elements, lines)
+            elements = name_from_text(
+                elements,
+                lines,
+                closer=self._ocr.read_each(image, list(areas.values())),
+                areas=areas,
+                excluded=self._exclusions,
             )
+            read = ocr_elements(lines, elements, excluded=self._exclusions)
             elements = _reading_order(elements + read[:MAX_OCR_ELEMENTS])
         elif accessible is None and active is not None:
             notes.append(

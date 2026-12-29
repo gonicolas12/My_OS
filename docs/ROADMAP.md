@@ -1135,6 +1135,29 @@ Plus modestes, et directement issues de l'usage réel :
 - **Valider un formulaire par Entrée** n'est escaladé (v1.6) que si la fenêtre montre un
   bouton au libellé reconnu ; un formulaire sans bouton nommé, ou une icône sans
   libellé, ne l'est pas.
+- ~~**Libellé perdu sous un bouton sans nom**~~ — fait (décembre 2026, après la v1.14, à
+  livrer dans une prochaine ISO) : un bouton-image, un lien-image ou une icône que
+  l'application expose sans nom écartait le texte lu dessus par OCR, pris pour un
+  doublon. Le modèle voyait « bouton (sans nom) », et « Supprimer le compte » se pressait
+  au niveau 1, au clic comme par Entrée. L'élément prend maintenant ce texte pour nom,
+  mot par mot (l'OCR réunit deux boutons voisins en une ligne), et les permissions le
+  jugent comme un autre. Prouvé en VM (ISO candidate de la v1.15, Firefox et une
+  application GTK témoin) : actionné sans question avec le code de la v1.14, question
+  posée et rien d'actionné après un refus avec le nouveau, « Continuer » toujours sans
+  question ; 42 scénarios de permissions dans chaque langue, mêmes décisions ; le vrai
+  modèle trouve le bouton par son texte, en français et en anglais. Les listes ne
+  s'allongent pas : 751 éléments avant et après sur 38 écrans (36 des applications de
+  l'ISO, 2 de Firefox). Deux cas échappaient encore à cette lecture, corrigés avec elle :
+  - **Texte clair sur bouton coloré** (« Supprimer » en blanc sur rouge) : dans une
+    fenêtre claire, Tesseract n'en lit presque rien (4 textes sur 240). Les éléments sans
+    nom sont redessinés en noir sur blanc, agrandis deux fois et relus ensemble en un
+    seul lancement : 713 textes sur 720 (12 paires de couleurs, 3 tailles, page claire ou
+    sombre). Coût : 0,2 à 0,3 s, sur 6 des 38 écrans ; surface relue bornée (au pire 1,2 s
+    sur une page de photos sans nom, au lieu de 3,1 s).
+  - **Lien autour d'une image haute dans Firefox** : sa boîte n'est qu'une ligne de texte
+    au bas de l'image. Il prend le cadre de l'image si Firefox l'expose ; sinon
+    (`alt=""`), le haut du dessin est cherché dans les pixels, ou le texte juste
+    au-dessus quand l'image n'a pas de fond.
 - ~~**Alt+F4 sur le bureau pendant le contrôle de l'ordinateur**~~ — fait (novembre
   2026, après la v1.9, à livrer dans la prochaine ISO) : sans fenêtre d'application au
   premier plan, Alt+F4 (niveau 1) ouvrait la fenêtre « Log out » d'Xfce (Log Out,

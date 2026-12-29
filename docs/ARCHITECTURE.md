@@ -97,7 +97,7 @@ texte, chaque élément avec un numéro, et il agit par numéro.
 | `screen.py` | modèle de l'observation (fenêtres, éléments numérotés) et sa mise en texte |
 | `x11.py` | fenêtres (EWMH par python-xlib), capture (Pillow), injection XTEST (`xdotool`, derrière le garde de la session), écran verrouillé |
 | `accessibility.py` | éléments de la fenêtre active lus dans l'arbre AT-SPI (rôle, nom, états, valeur, position), parcours borné |
-| `ocr.py` | texte lu par Tesseract là où l'application n'expose rien (vue des fichiers, bureau, jeux) |
+| `ocr.py` | texte lu par Tesseract là où l'application n'expose rien (vue des fichiers, bureau, jeux), et nom des boutons, liens et icônes qu'elle expose sans nom |
 | `marks.py` | capture annotée : éléments encadrés et numérotés, pour un modèle qui voit les images |
 | `apps.py` | catalogue des applications (fichiers `.desktop`, noms français et anglais) |
 | `keys.py` | combinaisons de touches (« Ctrl+Maj+T », « Entrée ») → forme canonique xdotool |
