@@ -390,6 +390,32 @@ SMBIOS type 11) : c'est par là que le labo de test entre dans ses VM, sans rien
 ajouter à l'ISO. Sans identifiant passé, rien n'écoute ; et qui tient l'hyperviseur
 tient déjà la VM.
 
+**Avec systemd 263 (v1.15).** Revérifié en VM, contre l'ISO v1.14 : mêmes ports TCP et
+UDP, aucune écoute AF_VSOCK, et `systemd.ssh_auto=no` vaut toujours. Les écoutes en plus
+sont des sockets Unix **locales** (`/run/systemd/io.systemd.*` et `report/`), que le
+réseau n'atteint pas. Celles qui agissent demandent une autorisation : depuis `myos`,
+changer le fuseau par `io.systemd.Timedate` et espionner le trafic Varlink par
+`io.systemd.VarlinkMonitor` sont refusés sans mot de passe. Elles ne changent rien pour
+My_OS, qui n'appelle que ses propres outils.
+
+systemd 263 ajoute `systemd.import_credentials_filter=`, une liste de noms
+d'identifiants à accepter de l'hyperviseur ou du micrologiciel. L'ISO ne le pose
+**pas** : le labo entre par là, et le réglage ne protège pas de qui tient l'hyperviseur,
+qui peut aussi compléter la ligne de commande du noyau, donc remettre le filtre à zéro.
+Pour fermer cette entrée sur une machine à soi, ajouter
+`systemd.import_credentials=no` à la ligne de commande du noyau.
+
+### 5.3 · Wi-Fi (`wpa_supplicant`)
+
+NetworkManager confie l'association Wi-Fi à `wpa_supplicant`, qui tourne en root et lit
+les trames de n'importe quelle borne à portée, avant toute authentification : une faille
+de mémoire y est atteignable par radio. My_OS ne parle jamais à ce service lui-même
+(`set_wifi` allume ou éteint la radio par NetworkManager) ; sa protection est donc la
+mise à jour du paquet. La v1.15 passe de la 2.12 à la 2.12.2, qui reprend les corrections
+de la 2.12.1 : mémoire libérée relue ou libérée deux fois dans SAE, l'échange de clés du
+WPA3, et lectures hors limites dans EAP-TTLS et DPP
+([changements](https://w1.fi/cgit/hostap/plain/wpa_supplicant/ChangeLog)).
+
 ---
 
 ## 6 · Ce que My_OS ne protège pas (limites honnêtes)
