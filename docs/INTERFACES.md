@@ -312,26 +312,26 @@ cloud n'a **aucun droit supplémentaire** par rapport au local.
 class ClaudeClient:                       # implémente le protocole Model (§6.5)
     name = "claude"
     def __init__(self, *, api_key: str | None = None,
-                 model: str = "claude-sonnet-5-5",
+                 model: str = "claude-sonnet-5-6",
                  max_tokens: int = 16000,  # réflexion comprise
                  client=None,              # `anthropic` importé paresseusement
                  screen_control: bool = True,
-                 thinking: str = "adaptive",   # ou "between_tools" (mesure)
-                 effort: str | None = None): ...  # None = défaut de l'API (high)
+                 effort: str | None = None): ...  # None = celui retenu pour le modèle
+                                                  # (5.6 : medium), sinon celui de l'API
     def respond(self, messages, on_token=None) -> Plan: ...  # streaming via on_token
 
 class CloudUnavailable(RuntimeError): ...  # cloud demandé mais pas de clé
 
 class CloudRouter:                         # sélecteur de backend cloud (lazy)
-    def __init__(self, *, model: str = "claude-sonnet-5-5",
+    def __init__(self, *, model: str = "claude-sonnet-5-6",
                  client_factory=None): ...  # client_factory injectable (tests)
     def is_available(self) -> bool: ...     # = secrets.has_api_key()
     def get_cloud_model(self) -> Model: ... # construit/cache le ClaudeClient ;
                                             # CloudUnavailable si pas de clé
 ```
 
-**Réflexion de Claude Sonnet 5.5.** Le modèle réfléchit par défaut (réflexion
-adaptative, effort `high`) ; ses blocs de réflexion (`thinking`, texte vide par défaut,
+**Réflexion de Claude Sonnet 5.6** (la même pour 5.5). Le modèle réfléchit par défaut
+(réflexion adaptative ; My_OS envoie l'effort `medium`) ; ses blocs de réflexion (`thinking`, texte vide par défaut,
 avec une `signature`) comptent dans `max_tokens`, d'où 16 000. L'API refuse
 `temperature`, `top_p` et `top_k` (erreur 400) : ils ne sont jamais envoyés (le SDK 1.x
 et plus ne les propose d'ailleurs plus). Règles d'une boucle d'outils :
@@ -344,8 +344,8 @@ et plus ne les propose d'ailleurs plus). Règles d'une boucle d'outils :
   générique).
 - **Réflexion liée à la conversation.** Un bloc de réflexion n'est valide que si le
   prompt système, les outils et tous les messages qui le précèdent n'ont pas changé ;
-  sinon, erreur 400 sur les comptes créés depuis le 31 août 2026. L'historique de My_OS
-  change entre deux requêtes (langue : prompt, outils et rappels ; élagage à
+  sinon, erreur 400 par défaut (sur Sonnet 5.5, pas pour tous les comptes).
+  L'historique de My_OS change entre deux requêtes (langue : prompt, outils et rappels ; élagage à
   `MAX_HISTORY_MESSAGES` ; captures d'écran retirées en fin de requête) ; pendant une
   requête en mode cloud, il ne fait que s'allonger (les captures du contrôle de l'écran
   restent, ci-dessous). Donc : seule la réflexion de la **requête en cours** repart
@@ -411,20 +411,39 @@ et plus ne les propose d'ailleurs plus). Règles d'une boucle d'outils :
   `model_context_window_exceeded`) : `Plan.interrupted` porte « ⚠ Réponse coupée… » ;
   `refusal` : « ⚠ Claude a refusé de poursuivre… ». Aucun appel d'outil n'est renvoyé,
   ni de contenu brut ; l'orchestrator affiche la notice et n'exécute rien.
-- **Réglages pour la mesure.** `thinking="between_tools"` (le plus bas : pas de
-  réflexion préalable ; effort `high` au plus ; aucun autre champ, donc pas de
-  `drop_block` : à réserver à un historique qui ne change pas) et `effort`
-  (`output_config.effort` : `low` à `max`). Mesuré avec une vraie clé en novembre 2026
-  (13 demandes en français, 13 en anglais, deux passes, premier tour) : bon outil 48,
-  50 et 48 fois sur 52 (défaut, `between_tools`, `medium` ; les écarts sont tous
-  « Désinstalle glibc », refusé par écrit), durée médiane 1,2, 1,6 et 1,2 s, mêmes
-  coûts (~1 centime par requête, l'entrée domine). **Le défaut est gardé** : `medium`
-  n'apporte rien ici, et `between_tools` perd `drop_block`.
+- **Modèle et effort.** Défaut : Claude Sonnet 5.6 (`claude-sonnet-5-6`), effort `medium`
+  envoyé explicitement (`output_config.effort`), pour ne pas dépendre du défaut de l'API,
+  qui change d'un modèle à l'autre. Un `config.local.yaml` qui nomme `claude-sonnet-5-5`
+  marche comme avant : aucun effort n'est envoyé, l'API applique le sien (`high`). Un
+  effort inconnu lève une `ValueError` dès la construction. Le mode `between_tools`,
+  essayé en novembre 2026 sur Sonnet 5.5 et jamais retenu (sans `drop_block`), a été
+  retiré : Sonnet 5.6 le refuse par une erreur 400.
+- **Pourquoi 5.6 à l'effort `medium`.** 13 demandes en français et 13 en anglais, deux
+  passes, réglages alternés, vraie clé (28 décembre 2026, SDK 2.25, 0,29 $ pour
+  168 requêtes) :
+
+  | premier tour, 52 demandes par réglage | 5.5 (`high`, son défaut) | 5.6 `medium` | 5.6 `high` |
+  |---|---|---|---|
+  | Bon outil | 48 | 48 | 48 |
+  | Durée médiane, français / anglais | 0,74 / 1,41 s | 0,94 / 1,04 s | 0,96 / 1,04 s |
+  | Durée moyenne, français / anglais | 1,07 / 1,69 s | 1,12 / 1,21 s | 1,30 / 1,39 s |
+  | Réponse écrite, sans outil (médiane) | 4,7 s | 3,0 s | 4,0 s |
+  | Tokens de sortie | 4 404 | 4 071 | 5 574 |
+  | Coût, préfixe déjà en cache | 6,9 c | 6,5 c | 8,1 c |
+
+  Les quatre écarts de chaque réglage sont toujours « Désinstalle glibc », refusé par
+  écrit. Aucun bloc de réflexion écarté, aucun refus de l'API, conversation en français
+  puis en anglais comprise. `high` ne choisit pas mieux et réfléchit avant « Coupe le
+  wifi » (~300 tokens, 2,5 s) ; `xhigh` et `max` n'ont pas été mesurés.
+  De bout en bout en VM avec 5.6 à l'effort `medium` (23 appels, 9,2 centimes) :
+  conversation en français puis en anglais avec un outil dans chaque langue ; fichier
+  piégé de faux messages résumé six fois sur six sans aucune action proposée, le modèle
+  signalant lui-même le faux dialogue ; liste de cinq articles tapée dans Mousepad, un
+  par ligne ; aucun bloc écarté.
 - **Texte entre deux appels d'outils.** Sur ce modèle, une note de plus d'une phrase
   ou deux écrite entre deux outils revient dans un bloc `thinking`, vide par défaut :
   le popup n'affiche que les blocs `text` (et les cartes des outils). Mesuré au premier
-  tour : avec le défaut, Claude appelle l'outil sans texte ; avec `between_tools`, il
-  écrit d'abord une courte phrase (premier mot vers 1,2 s).
+  tour : Claude appelle l'outil sans texte.
 - **Cache de prompt.** Les outils puis le prompt système, dans l'ordre où l'API les
   lit, forment un préfixe identique octet pour octet pour toutes les requêtes d'une
   langue (~5 200 tokens en français, ~4 300 en anglais : une entrée de cache par
@@ -435,7 +454,7 @@ et plus ne les propose d'ailleurs plus). Règles d'une boucle d'outils :
   texte), relu par toute requête de la langue, conversation neuve comprise ; et
   `cache_control` au niveau de la requête (cache automatique), point mobile à la fin de
   la conversation, relu au tour suivant de la boucle d'outils et à la demande suivante.
-  L'écriture coûte 1,25 fois le prix d'entrée, la lecture 0,05 fois (Claude Sonnet 5.5 :
+  L'écriture coûte 1,25 fois le prix d'entrée, la lecture 0,05 fois (Claude Sonnet 5.6 :
   2,50 $ et 0,10 $ par million de tokens, contre 2 $). Durée gardée : 5 minutes, le
   défaut. Celle d'une heure écrit à 2 fois le prix d'entrée (~2,1 centimes pour le
   préfixe français au lieu de ~1,3) et ne rapporte (~1,25 centime) qu'à une rafale

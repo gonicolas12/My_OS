@@ -61,7 +61,7 @@ model:
   # Modèle Claude utilisé quand une requête est routée vers le cloud (opt-in PAR
   # requête via le toggle du popup, cf. docs/INTERFACES.md §5). La CLÉ API n'est
   # JAMAIS ici : elle se saisit dans le popup et vit dans le trousseau (keyring).
-  cloud_model: claude-sonnet-5-5
+  cloud_model: claude-sonnet-5-6
 
 # Contrôle de l'ordinateur (session X11) : le modèle voit l'écran et agit à la souris
 # et au clavier, quand une demande passe par une application graphique. Rien ne se

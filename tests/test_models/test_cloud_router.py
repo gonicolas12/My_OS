@@ -4,8 +4,8 @@ Le client ``anthropic`` est un faux (streaming simulé) et ``keyring`` est mock�
 ``models.secrets``. On vérifie : la traduction de l'historique au format Anthropic
 (appariement tool_use ↔ tool_result), l'assemblage du Plan, le routage par
 disponibilité de clé, et surtout que **la clé ne fuit jamais** dans ce qui est
-envoyé au modèle. Puis la réflexion de Claude Sonnet 5.5 : blocs renvoyés tels quels
-dans une boucle d'outils, réponse coupée ou refusée sans outil, réglages envoyés et
+envoyé au modèle. Puis la réflexion de Claude : blocs renvoyés tels quels dans une
+boucle d'outils, réponse coupée ou refusée sans outil, modèle et effort envoyés et
 aucun paramètre d'échantillonnage (le vrai SDK est couvert par test_cloud_sdk.py).
 Enfin le cache de prompt : points de cache envoyés, préfixe (outils et prompt système)
 identique octet pour octet d'une requête à l'autre dans une langue.
@@ -18,15 +18,19 @@ import base64
 import json
 import logging
 import os
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
+from core.config import ModelConfig
 from core.i18n import use_language
 from daemon.orchestrator import ToolCall
 from models import secrets
 from models.cloud_router import (
     CACHE_CONTROL,
+    DEFAULT_CLOUD_MODEL,
     DEFAULT_MAX_TOKENS,
     THINKING_BINDING_BETA,
     ClaudeClient,
@@ -125,13 +129,13 @@ def test_respond_assemble_narration_et_tool_calls() -> None:
 
 def test_respond_envoie_systeme_outils_et_messages_traduits() -> None:
     anthropic = _FakeAnthropic(_FakeStream([], _final([_text_block("ok")])))
-    ClaudeClient(client=anthropic, model="claude-sonnet-5-5").respond(
+    ClaudeClient(client=anthropic, model="claude-sonnet-5-6").respond(
         [{"role": "user", "content": "salut"}]
     )
 
     kwargs = anthropic.messages.last_kwargs
     assert kwargs is not None
-    assert kwargs["model"] == "claude-sonnet-5-5"
+    assert kwargs["model"] == "claude-sonnet-5-6"
     assert kwargs["messages"] == [{"role": "user", "content": "salut"}]
     names = {tool["name"] for tool in kwargs["tools"]}
     assert "read_file" in names and "install_package" in names
@@ -153,7 +157,7 @@ def test_la_cle_n_apparait_jamais_dans_ce_qui_part_au_modele() -> None:
     assert "sk-ant-supersecret" not in str(kwargs["tools"])
 
 
-# ---------- réflexion de Claude Sonnet 5.5 ----------
+# ---------- réflexion de Claude ----------
 
 
 def test_blocs_de_reflexion_renvoyes_tels_quels_dans_la_boucle_d_outils() -> None:
@@ -275,42 +279,58 @@ def test_reflexion_adaptative_par_defaut_sans_echantillonnage() -> None:
         "block_binding": {"prefix_mismatch_behavior": "drop_block"},
     }
     assert kwargs["betas"] == [THINKING_BINDING_BETA]
-    assert "output_config" not in kwargs  # effort : celui de l'API
+    assert kwargs["model"] == DEFAULT_CLOUD_MODEL == "claude-sonnet-5-6"
+    assert kwargs["output_config"] == {"effort": "medium"}  # envoyé explicitement
     assert not {"temperature", "top_p", "top_k", "extra_body"} & kwargs.keys()
 
 
-def test_reglages_de_reflexion_pour_la_mesure() -> None:
+def test_sonnet_5_5_choisi_en_config_garde_l_effort_de_l_api() -> None:
+    # Un config.local.yaml qui nomme l'ancien modèle continue de marcher comme avant.
     anthropic = _FakeAnthropic(_FakeStream([], _final([_text_block("ok")])))
-    ClaudeClient(client=anthropic, thinking="between_tools", effort="medium").respond(
+    ClaudeClient(client=anthropic, model="claude-sonnet-5-5").respond(
         [{"role": "user", "content": "salut"}]
     )
 
     kwargs = anthropic.messages.last_kwargs
     assert kwargs is not None
-    assert kwargs["thinking"] == {"type": "between_tools"}  # aucun autre champ permis
-    assert "betas" not in kwargs
-    assert kwargs["output_config"] == {"effort": "medium"}
-    assert not {"temperature", "top_p", "top_k"} & kwargs.keys()
+    assert kwargs["model"] == "claude-sonnet-5-5"
+    assert "output_config" not in kwargs
+    assert kwargs["thinking"]["type"] == "adaptive"
 
 
-@pytest.mark.parametrize(
-    ("thinking", "effort"),
-    [
-        ("disabled", None),  # 400 sur Claude Sonnet 5.5
-        ("adaptive", "extreme"),
-        ("between_tools", "xhigh"),  # between_tools : effort high au plus
-        ("between_tools", "max"),
-    ],
-)
-def test_reglages_que_l_api_refuserait_rejetes_d_emblee(
-    thinking: str, effort: str | None
-) -> None:
-    with pytest.raises(ValueError):
+def test_modele_cloud_par_defaut_identique_dans_les_trois_fichiers() -> None:
+    config_yaml = Path(__file__).resolve().parents[2] / "config.yaml"
+    shipped = yaml.safe_load(config_yaml.read_text(encoding="utf-8"))
+    assert shipped["model"]["cloud_model"] == DEFAULT_CLOUD_MODEL
+    assert ModelConfig().cloud_model == DEFAULT_CLOUD_MODEL
+
+
+def test_effort_inconnu_rejete_d_emblee() -> None:
+    with pytest.raises(ValueError, match="extreme"):
         ClaudeClient(
-            client=_FakeAnthropic(_FakeStream([], _final([]))),
-            thinking=thinking,
-            effort=effort,
+            client=_FakeAnthropic(_FakeStream([], _final([]))), effort="extreme"
         )
+
+
+@pytest.mark.parametrize("model", ["claude-sonnet-5-5", "claude-sonnet-5-6"])
+@pytest.mark.parametrize("effort", ["medium", "high"])
+def test_effort_explicite_pour_chaque_modele(model: str, effort: str) -> None:
+    # Le défaut de l'API change d'un modèle à l'autre (high sur 5.5, medium sur 5.6) :
+    # un effort choisi doit partir tel quel, avec la même réflexion adaptative.
+    anthropic = _FakeAnthropic(_FakeStream([], _final([_text_block("ok")])))
+    ClaudeClient(client=anthropic, model=model, effort=effort).respond(
+        [{"role": "user", "content": "salut"}]
+    )
+
+    kwargs = anthropic.messages.last_kwargs
+    assert kwargs is not None
+    assert kwargs["model"] == model
+    assert kwargs["output_config"] == {"effort": effort}
+    assert kwargs["thinking"] == {
+        "type": "adaptive",
+        "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+    }
+    assert kwargs["betas"] == [THINKING_BINDING_BETA]
 
 
 def test_reponse_journalisee_sans_contenu(caplog: pytest.LogCaptureFixture) -> None:

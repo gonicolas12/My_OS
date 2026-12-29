@@ -22,11 +22,11 @@ liste d'outils, et le system prompt réutilise
 :data:`models.prompts.BASE_SYSTEM_PROMPTS` (+ une note « cloud » honnête). Les deux
 suivent la langue de la requête, comme en local.
 
-**Réflexion** (Claude Sonnet 5.5, cf. INTERFACES §5.2). Le modèle réfléchit par défaut
+**Réflexion** (Claude Sonnet 5.5 et 5.6, cf. INTERFACES §5.2). Le modèle réfléchit par défaut
 (réflexion adaptative). Dans une boucle d'outils, chaque tour repart tel que l'API l'a
 renvoyé (``Plan.raw_content`` : blocs de réflexion signés, vrais identifiants des appels
 d'outils). Ces blocs sont liés à la conversation qui les a produits : toute modification
-d'un tour antérieur les invalide (erreur 400 sur les comptes récents). Or l'historique
+d'un tour antérieur les invalide (erreur 400 par défaut). Or l'historique
 de My_OS change entre deux requêtes (langue, élagage, captures d'écran retirées en fin
 de requête) ; pendant une requête en mode cloud, il ne fait que s'allonger (la capture
 de chaque étape du contrôle de l'écran reste jusqu'à la fin de la requête, cf.
@@ -59,20 +59,18 @@ from models.prompts import system_prompt
 
 # Modèle Claude par défaut (récent, bon rapport vitesse/intelligence). Configurable
 # via core.config.ModelConfig.cloud_model.
-DEFAULT_CLOUD_MODEL = "claude-sonnet-5-5"
+DEFAULT_CLOUD_MODEL = "claude-sonnet-5-6"
 
 # Plafond de tokens de sortie par tour. La réflexion du modèle en fait partie, même
 # quand son texte n'est pas renvoyé : 16 000 lui laissent la place avant la réponse et
 # les appels d'outils (un plafond atteint coupe le tour, cf. _LENGTH_STOPS).
 DEFAULT_MAX_TOKENS = 16000
 
-# Réglages de la réflexion (comparés avec une vraie clé avant d'en changer le défaut) :
-# "adaptive", défaut de l'API sur ce modèle, ou "between_tools", le plus bas (pas de
-# réflexion préalable, notes brèves entre deux outils ; effort high au plus).
-THINKING_MODES = ("adaptive", "between_tools")
-# Niveaux d'effort ; None = défaut de l'API (high sur Claude Sonnet 5.5).
+# Niveaux d'effort de la réflexion (comparés avec une vraie clé, cf. INTERFACES §5.2).
 EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
-_BETWEEN_TOOLS_MAX_EFFORT = ("low", "medium", "high")
+# Effort retenu par modèle, envoyé explicitement : le défaut de l'API change d'un modèle
+# à l'autre. Un modèle absent d'ici garde celui de l'API (high sur Claude Sonnet 5.5).
+_MODEL_EFFORT = {"claude-sonnet-5-6": "medium"}
 # En-tête bêta qui permet de demander d'écarter un bloc de réflexion invalidé par une
 # modification de l'historique au lieu d'échouer (réflexion adaptative seulement).
 THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01"
@@ -332,9 +330,10 @@ class ClaudeClient:  # pylint: disable=too-many-instance-attributes
     n'est fait à l'import ni en test. En production, il est construit paresseusement
     à partir de la clé du trousseau.
 
-    ``thinking`` et ``effort`` règlent la réflexion du modèle (cf. :data:`THINKING_MODES`,
-    :data:`EFFORT_LEVELS`) ; par défaut, ceux de l'API. Jamais de ``temperature``,
-    ``top_p`` ni ``top_k`` : refusés par ce modèle (erreur 400).
+    ``effort`` règle la réflexion du modèle (cf. :data:`EFFORT_LEVELS`) ; par défaut,
+    celui retenu pour ce modèle (``medium`` sur Claude Sonnet 5.6), sinon celui de l'API.
+    Un effort inconnu lève une ``ValueError`` dès la construction. Jamais de
+    ``temperature``, ``top_p`` ni ``top_k`` : refusés par ces modèles (erreur 400).
     """
 
     name = "claude"
@@ -347,22 +346,13 @@ class ClaudeClient:  # pylint: disable=too-many-instance-attributes
         max_tokens: int = DEFAULT_MAX_TOKENS,
         client: Any | None = None,
         screen_control: bool = True,
-        thinking: str = "adaptive",
         effort: str | None = None,
     ) -> None:
-        if thinking not in THINKING_MODES:
-            raise ValueError(f"réflexion inconnue : {thinking!r}")
         if effort is not None and effort not in EFFORT_LEVELS:
             raise ValueError(f"effort inconnu : {effort!r}")
-        if thinking == "between_tools" and effort not in (
-            None,
-            *_BETWEEN_TOOLS_MAX_EFFORT,
-        ):
-            raise ValueError("between_tools n'accepte qu'un effort high ou moins")
         self._model = model
         self._max_tokens = max_tokens
-        self._thinking = thinking
-        self._effort = effort
+        self._effort = effort if effort is not None else _MODEL_EFFORT.get(model)
         self._client = client if client is not None else _make_anthropic_client(api_key)
         # Par langue : prompt de base partagé (+ section écran) + note « cloud »
         # honnête + contexte machine réel, et outils traduits. Les captures d'écran
@@ -409,18 +399,14 @@ class ClaudeClient:  # pylint: disable=too-many-instance-attributes
             "tools": self._tools,
             "messages": _to_anthropic(with_language_reminders(messages)),
             "cache_control": dict(CACHE_CONTROL),
-        }
-        if self._thinking == "between_tools":
-            # Aucun autre champ n'est accepté ici : pas de drop_block possible.
-            request["thinking"] = {"type": "between_tools"}
-        else:
             # Réflexion adaptative (le défaut de l'API) ; un bloc invalidé par une
             # modification de l'historique est écarté au lieu de faire échouer.
-            request["thinking"] = {
+            "thinking": {
                 "type": "adaptive",
                 "block_binding": {"prefix_mismatch_behavior": "drop_block"},
-            }
-            request["betas"] = [THINKING_BINDING_BETA]
+            },
+            "betas": [THINKING_BINDING_BETA],
+        }
         if self._effort is not None:
             request["output_config"] = {"effort": self._effort}
         return request

@@ -80,7 +80,7 @@ class ModelConfig:
     think: bool = False  # raisonnement natif du modèle (latence ↑ ; OFF = réactif)
     num_ctx: int = 16384  # fenêtre de contexte du modèle local, en tokens
     keep_alive: str | int = "1h"  # modèle gardé chargé après une requête (Ollama)
-    cloud_model: str = "claude-sonnet-5-5"  # modèle Claude si requête routée cloud
+    cloud_model: str = "claude-sonnet-5-6"  # modèle Claude si requête routée cloud
 
 
 @dataclass
