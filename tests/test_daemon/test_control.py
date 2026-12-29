@@ -347,7 +347,7 @@ class _Router:
     def is_available(self) -> bool:
         return True
 
-    def get_cloud_model(self) -> object:
+    def get_cloud_model(self, model: object = None, effort: object = None) -> object:
         return self._cloud_model
 
 

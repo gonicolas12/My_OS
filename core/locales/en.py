@@ -677,8 +677,42 @@ MESSAGES: dict[str, str] = {
     "Connexion au service My_OS perdue : la réponse est interrompue.": (
         "Connection to the My_OS service lost: the answer was interrupted."
     ),
-    "☁ Mode cloud actif : la prochaine requête sera envoyée à Anthropic (Claude).": (
-        "☁ Cloud mode on: the next request will be sent to Anthropic (Claude)."
+    "☁ Mode cloud actif : la prochaine requête sera envoyée à Anthropic "
+    "(Claude {model}).": (
+        "☁ Cloud mode on: the next request will be sent to Anthropic (Claude {model})."
+    ),
+    # ---- choix du modèle cloud (models/cloud_models.py, ui/model_menu.py) ----
+    "Faible": "Low",
+    "Moyen": "Medium",
+    "Élevé": "High",
+    "Très élevé": "Very high",
+    "Maximal": "Maximum",
+    "prix ÷ 20": "price ÷ 20",
+    "prix × 2": "price × 2",
+    "prix × 4": "price × 4",
+    "conseillé": "recommended",
+    "configuration": "configuration",
+    "Modèle": "Model",
+    "Effort de réflexion": "Thinking effort",
+    "Modèle Claude du mode cloud et effort de sa réflexion.\n"
+    "Plus d'effort : réponses plus lentes et plus chères.\n"
+    "Le choix est gardé pour les prochaines fois.": (
+        "Claude model for cloud mode, and its thinking effort.\n"
+        "More effort: slower and more expensive answers.\n"
+        "Your choice is kept for next time."
+    ),
+    "Modèle du mode cloud": "Cloud mode model",
+    "# Réglages choisis dans le popup de My_OS (bouton du modèle, à côté de « Cloud »).\n"
+    "# Fichier réécrit à chaque choix : vos commentaires n'y resteraient pas. Seuls\n"
+    "# cloud_model et cloud_effort y sont lus ; ils l'emportent sur config.yaml et\n"
+    "# config.local.yaml. Supprimez-le pour revenir à leurs valeurs.\n": (
+        "# Settings chosen in the My_OS popup (model button, next to “Cloud”).\n"
+        "# Rewritten on every choice: your comments would not survive. Only cloud_model\n"
+        "# and cloud_effort are read here; they take precedence over config.yaml and\n"
+        "# config.local.yaml. Delete this file to go back to their values.\n"
+    ),
+    "Ce choix vaut pour cette session, mais n'a pas pu être enregistré : {error}": (
+        "This choice applies to this session, but it could not be saved: {error}"
     ),
     "Entrée : envoyer · Maj+Entrée : nouvelle ligne · Ctrl+L : nouvelle "
     "conversation · F11 : plein écran": (

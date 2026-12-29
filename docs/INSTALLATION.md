@@ -187,6 +187,19 @@ Le cloud (Claude) est **opt-in, par requête** et **désactivé par défaut**.
    ni logs, ni audit).
 3. Un indicateur signale quand une requête part au cloud. Conseil : `Ctrl+L` avant, pour
    minimiser les données envoyées.
+4. Le bouton à côté de « ☁ Cloud » (« Sonnet 5.6 · Moyen ») choisit le **modèle** et
+   l'**effort de réflexion**. Le menu situe le prix de chaque modèle par rapport à
+   Claude Sonnet 5.6, conseillé ; plus l'effort est élevé, plus la réponse est lente et
+   chère. Le choix vaut dès la requête suivante.
+
+Ce choix est enregistré dans `~/.config/my_os/config.yaml`, qui l'emporte sur
+`config.yaml` et `config.local.yaml` pour ces deux réglages (`model.cloud_model` et
+`model.cloud_effort`), les seuls qui y soient lus. Supprimez ce fichier pour revenir à
+leurs valeurs, puis relancez le popup.
+
+Claude Opus 5.6 et Claude Fable 5.2 demandent que la clé autorise la conservation des
+données 30 jours par Anthropic : c'est le cas d'une clé ordinaire, pas d'une
+organisation réglée sur « zéro conservation ».
 
 ---
 

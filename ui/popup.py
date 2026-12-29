@@ -50,7 +50,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core.config import Config, load_config
+from core.config import Config, load_config, save_cloud_choice
 from core.i18n import (
     N_,
     current_language,
@@ -63,6 +63,7 @@ from core.ipc import iter_messages, send_message
 from core.logger import get_logger
 from core.session import detect_session_type
 from models import secrets
+from models.cloud_models import EFFORT_LEVELS, model_name, recommended_effort
 from ui.chat_view import AssistantMessage, ChatView
 from ui.composer import Composer
 from ui.confirm_dialog import ConfirmDialog
@@ -103,7 +104,8 @@ MESSAGE_CONNECTION_LOST = N_(
     "Connexion au service My_OS perdue : la réponse est interrompue."
 )
 _CLOUD_BANNER = N_(
-    "☁ Mode cloud actif : la prochaine requête sera envoyée à Anthropic (Claude)."
+    "☁ Mode cloud actif : la prochaine requête sera envoyée à Anthropic "
+    "(Claude {model})."
 )
 _FOOTER = N_(
     "Entrée : envoyer · Maj+Entrée : nouvelle ligne · "
@@ -291,7 +293,7 @@ class Popup(QWidget):  # pylint: disable=too-many-instance-attributes
 
         # Indicateur « mode cloud actif » : très visible, caché tant que la bascule
         # est OFF. Rend l'envoi cloud VISIBLE (cf. SECURITY menace 2).
-        self._cloud_banner = QLabel(tr(_CLOUD_BANNER))
+        self._cloud_banner = QLabel()
         self._cloud_banner.setObjectName("cloudBanner")
         self._cloud_banner.setWordWrap(True)
         self._cloud_banner.hide()
@@ -301,6 +303,14 @@ class Popup(QWidget):  # pylint: disable=too-many-instance-attributes
         self.composer.submitted.connect(self._send)
         self.composer.cloud_toggled.connect(self._on_cloud_toggled)
         self.composer.key_requested.connect(self._prompt_api_key)
+        model = self._config.model
+        self.composer.model_button.set_choice(
+            model.cloud_model,
+            model.cloud_effort
+            if model.cloud_effort in EFFORT_LEVELS
+            else recommended_effort(model.cloud_model),
+        )
+        self.composer.model_button.choice_changed.connect(self._set_cloud_choice)
         column_layout.addWidget(self.composer)
 
         self._footer = QLabel(tr(_FOOTER))
@@ -484,7 +494,6 @@ class Popup(QWidget):  # pylint: disable=too-many-instance-attributes
         self.title_bar.retranslate()
         self.composer.retranslate()
         self.chat.retranslate(hotkey_label(self._config.hotkey))
-        self._cloud_banner.setText(tr(_CLOUD_BANNER))
         self._footer.setText(tr(_FOOTER))
         self._refresh_mode()
         self._refresh_window_state()
@@ -505,18 +514,24 @@ class Popup(QWidget):  # pylint: disable=too-many-instance-attributes
         self.chat.add_user_message(text)
         turn = self.chat.add_assistant_message()
         request_id = str(uuid4())
-        sent = self._connected and self._client.send(
-            {
-                "type": "user_message",
-                "id": request_id,
-                "content": text,
-                # Opt-in cloud PAR REQUÊTE : porte l'état de la bascule. Le daemon reste
-                # libre de replier en local si aucune clé n'est configurée.
-                "use_cloud": self.composer.cloud_toggle.isChecked(),
-                # Langue de l'interface : le daemon y répond (modèle, outils, etc.).
-                "language": current_language(),
-            }
-        )
+        message: dict = {
+            "type": "user_message",
+            "id": request_id,
+            "content": text,
+            # Opt-in cloud PAR REQUÊTE : porte l'état de la bascule. Le daemon reste
+            # libre de replier en local si aucune clé n'est configurée.
+            "use_cloud": self.composer.cloud_toggle.isChecked(),
+            # Langue de l'interface : le daemon y répond (modèle, outils, etc.).
+            "language": current_language(),
+        }
+        if message["use_cloud"]:
+            # Le modèle affiché est celui qui répond, quelle que soit la configuration
+            # lue par le daemon à son démarrage.
+            choice = self.composer.model_button
+            message["cloud_model"] = choice.model
+            if choice.effort is not None:
+                message["cloud_effort"] = choice.effort
+        sent = self._connected and self._client.send(message)
         if not sent:
             turn.add_notice("error", tr(MESSAGE_OFFLINE))
             turn.finish()
@@ -644,6 +659,8 @@ class Popup(QWidget):  # pylint: disable=too-many-instance-attributes
 
     def _refresh_mode(self) -> None:
         model = self._config.model
+        cloud_model = self.composer.model_button.model
+        self._cloud_banner.setText(tr(_CLOUD_BANNER, model=model_name(cloud_model)))
         if not self._connected:
             self.title_bar.set_mode(
                 "offline", tr("Le service My_OS (myosd) ne répond pas pour l'instant.")
@@ -653,7 +670,7 @@ class Popup(QWidget):  # pylint: disable=too-many-instance-attributes
                 "cloud",
                 tr(
                     "Les requêtes partent au cloud : {model} (Anthropic).",
-                    model=model.cloud_model,
+                    model=cloud_model,
                 ),
             )
         else:
@@ -680,6 +697,40 @@ class Popup(QWidget):  # pylint: disable=too-many-instance-attributes
         self._cloud_banner.setVisible(self.composer.cloud_toggle.isChecked())
         self._refresh_mode()
 
+    def _set_cloud_choice(self, model: str, effort: str | None) -> None:
+        """Adopte le modèle et l'effort choisis dans le menu, et les enregistre.
+
+        Ils valent dès la prochaine requête. Si l'enregistrement échoue, le choix reste
+        actif jusqu'à la fermeture de la session, et l'utilisateur est prévenu.
+        """
+        self.composer.model_button.set_choice(model, effort)
+        self._refresh_mode()
+        _log.info("Mode cloud : modèle %s, effort %s", model, effort)
+        try:
+            save_cloud_choice(model, effort)
+        except Exception as exc:  # noqa: BLE001  # pylint: disable=broad-exception-caught
+            _log.warning("Choix du modèle cloud non enregistré : %s", exc)
+            self._warn(
+                tr("Modèle du mode cloud"),
+                tr(
+                    "Ce choix vaut pour cette session, mais n'a pas pu être "
+                    "enregistré : {error}",
+                    error=exc,
+                ),
+            )
+
+    def _warn(self, title: str, text: str) -> None:
+        """Avertissement modal, au-dessus du popup."""
+        alert = QMessageBox(
+            QMessageBox.Icon.Warning,
+            title,
+            text,
+            QMessageBox.StandardButton.Ok,
+            self,
+        )
+        _keep_above(alert)
+        alert.exec()
+
     def _prompt_api_key(self) -> bool:
         """Demande la clé API (saisie masquée) et la stocke dans le trousseau.
 
@@ -705,15 +756,10 @@ class Popup(QWidget):  # pylint: disable=too-many-instance-attributes
         try:
             secrets.set_api_key(key)
         except Exception as exc:  # noqa: BLE001  # pylint: disable=broad-exception-caught
-            alert = QMessageBox(
-                QMessageBox.Icon.Warning,
+            self._warn(
                 tr("Clé API"),
                 tr("Impossible d'enregistrer la clé : {error}", error=exc),
-                QMessageBox.StandardButton.Ok,
-                self,
             )
-            _keep_above(alert)
-            alert.exec()
             return False
         return True
 

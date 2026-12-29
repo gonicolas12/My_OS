@@ -2,8 +2,8 @@
 
 Un cadre arrondi contient le champ multiligne (Entrée envoie, Maj+Entrée va à la
 ligne, la hauteur suit le texte jusqu'à 6 lignes) et une rangée d'actions : bascule
-« ☁ Cloud » (opt-in PAR REQUÊTE, cf. docs/SECURITY.md menace 2), bouton de la clé
-API et bouton d'envoi. Pendant une réponse, l'envoi est suspendu : la saisie reste
+« ☁ Cloud » (opt-in PAR REQUÊTE, cf. docs/SECURITY.md menace 2), choix du modèle et de
+l'effort (visible en mode cloud), bouton de la clé API et bouton d'envoi. Pendant une réponse, l'envoi est suspendu : la saisie reste
 possible pour préparer la demande suivante.
 """
 
@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 
 from core.i18n import N_, tr, trc
 from ui.icons import make_icon
+from ui.model_menu import CloudModelButton
 from ui.styles import PALETTE
 
 _MAX_LINES = 6
@@ -105,6 +106,12 @@ class Composer(QWidget):
         self.cloud_toggle.toggled.connect(self.cloud_toggled)
         actions.addWidget(self.cloud_toggle)
 
+        # Ne concerne que le cloud : caché tant que la bascule est sur OFF.
+        self.model_button = CloudModelButton()
+        self.model_button.hide()
+        self.cloud_toggle.toggled.connect(self.model_button.setVisible)
+        actions.addWidget(self.model_button)
+
         self.key_button = QToolButton()
         self.key_button.setObjectName("titleButton")
         self.key_button.setIcon(
@@ -140,6 +147,7 @@ class Composer(QWidget):
                 "Opt-in, par requête. Nécessite une clé API (bouton clé)."
             )
         )
+        self.model_button.retranslate()
         self.key_button.setToolTip(
             tr(
                 "Configurer la clé API Anthropic\n"
@@ -176,6 +184,7 @@ class Composer(QWidget):
         self.cloud_toggle.blockSignals(True)
         self.cloud_toggle.setChecked(checked)
         self.cloud_toggle.blockSignals(False)
+        self.model_button.setVisible(checked)
 
     def submit(self) -> None:
         """Envoie la saisie (si non vide et si aucune réponse n'est en cours)."""

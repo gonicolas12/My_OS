@@ -6,6 +6,11 @@ cf. ``.gitignore``). Cela permet d'avoir des réglages propres à une machine
 (ex. ``backend: ollama``) sans entrer en conflit avec ``config.yaml`` à chaque
 mise à jour du dépôt.
 
+Le modèle et l'effort du mode cloud choisis dans le popup vont dans un troisième
+fichier, ``~/.config/my_os/config.yaml``, qui l'emporte sur les deux autres : le
+dossier du code n'est pas toujours inscriptible (``/opt/my_os`` appartient à root sur
+l'ISO). Seuls ces deux réglages y sont lus.
+
 Le chemin de la socket IPC n'est jamais lu depuis le fichier : il est calculé à
 l'exécution et partagé entre le daemon et le popup, afin que les deux processus
 ne puissent pas diverger (cf. docs/INTERFACES.md §1).
@@ -16,6 +21,7 @@ cf. docs/SECURITY.md menace 4).
 
 from __future__ import annotations
 
+import contextlib
 import os
 import tempfile
 from dataclasses import dataclass, field
@@ -23,7 +29,10 @@ from pathlib import Path
 
 import yaml
 
-from core.i18n import normalize_language
+from core.i18n import N_, normalize_language, tr
+from core.logger import get_logger
+
+_log = get_logger("myos.config")
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _DEFAULT_CONFIG_PATH = _PROJECT_ROOT / "config.yaml"
@@ -33,6 +42,17 @@ DEFAULT_HOTKEY = "<ctrl>+<alt>+<space>"
 SOCKET_NAME = "myos.sock"
 # Langue par défaut : celle du système (cf. core.i18n.resolve_language).
 LANGUAGE_AUTO = "auto"
+
+# Réglages du mode cloud que le popup enregistre (section « model »), et eux seuls :
+# ce fichier est dans le HOME, il ne doit pas pouvoir changer, par exemple, l'adresse
+# du modèle local.
+_USER_MODEL_KEYS = ("cloud_model", "cloud_effort")
+_USER_CONFIG_HEADER = N_(
+    "# Réglages choisis dans le popup de My_OS (bouton du modèle, à côté de « Cloud »).\n"
+    "# Fichier réécrit à chaque choix : vos commentaires n'y resteraient pas. Seuls\n"
+    "# cloud_model et cloud_effort y sont lus ; ils l'emportent sur config.yaml et\n"
+    "# config.local.yaml. Supprimez-le pour revenir à leurs valeurs.\n"
+)
 
 
 def resolve_socket_path() -> Path:
@@ -74,6 +94,8 @@ class ModelConfig:
     ici : elle vit dans le trousseau (``models.secrets``), cf. SECURITY menace 4.
     """
 
+    # pylint: disable=too-many-instance-attributes
+
     backend: str = "stub"  # "stub" | "ollama"
     name: str = "qwen3.5:4b"  # modèle Ollama si backend="ollama"
     host: str | None = None  # URL HTTP Ollama (None = $OLLAMA_HOST ou 127.0.0.1)
@@ -81,6 +103,8 @@ class ModelConfig:
     num_ctx: int = 16384  # fenêtre de contexte du modèle local, en tokens
     keep_alive: str | int = "1h"  # modèle gardé chargé après une requête (Ollama)
     cloud_model: str = "claude-sonnet-5-6"  # modèle Claude si requête routée cloud
+    # Effort de la réflexion : low | medium | high | xhigh | max (None = le conseillé)
+    cloud_effort: str | None = None
 
 
 @dataclass
@@ -146,12 +170,80 @@ def _deep_merge(base: dict, override: dict) -> dict:
     return merged
 
 
+def user_config_path() -> Path:
+    """Fichier où le popup enregistre le choix du modèle cloud.
+
+    ``$XDG_CONFIG_HOME/my_os/config.yaml`` (défaut ``~/.config/my_os/config.yaml``),
+    à côté de ``popup.conf``.
+    """
+    config_home = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(config_home) / "my_os" / "config.yaml"
+
+
+def _user_choices() -> dict:
+    """Choix enregistrés par le popup, sous la forme d'une surcharge de configuration.
+
+    Un fichier illisible n'empêche jamais My_OS de démarrer : il est ignoré et signalé
+    dans le journal.
+    """
+    path = user_config_path()
+    try:
+        model = _read_yaml(path).get("model")
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        _log.warning("Réglages du popup ignorés (%s illisible : %s)", path, exc)
+        return {}
+    if not isinstance(model, dict):
+        return {}
+    chosen = {
+        key: model[key]
+        for key in _USER_MODEL_KEYS
+        if isinstance(model.get(key), str) and model[key].strip()
+    }
+    return {"model": chosen} if chosen else {}
+
+
+def save_cloud_choice(model: str, effort: str | None) -> Path:
+    """Enregistre le modèle et l'effort du mode cloud ; renvoie le fichier écrit.
+
+    Le reste du fichier est gardé (hors commentaires). Écriture d'un bloc : un fichier
+    temporaire remplace l'ancien, jamais laissé à moitié écrit. Lève ``OSError`` si
+    l'écriture échoue, ``yaml.YAMLError`` ou ``UnicodeDecodeError`` si le fichier
+    présent est illisible (il n'est alors pas écrasé).
+    """
+    # Chemin réel : un fichier rangé ailleurs derrière un lien reste derrière ce lien.
+    path = Path(os.path.realpath(user_config_path()))
+    data = _read_yaml(path)
+    section = data.get("model")
+    section = dict(section) if isinstance(section, dict) else {}
+    section["cloud_model"] = model
+    if effort is None:
+        section.pop("cloud_effort", None)
+    else:
+        section["cloud_effort"] = effort
+    data["model"] = section
+    text = tr(_USER_CONFIG_HEADER) + yaml.safe_dump(
+        data, allow_unicode=True, sort_keys=False
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=".config-")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        os.replace(temporary, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.unlink(temporary)
+        raise
+    return path
+
+
 def load_config(path: Path | None = None) -> Config:
     """Charge la configuration et renvoie un :class:`Config` résolu.
 
-    Sans ``path`` : lit ``config.yaml`` puis applique ``config.local.yaml`` en
-    surcharge s'il existe. Avec ``path`` explicite (tests) : lit uniquement ce
-    fichier, sans surcharge locale.
+    Sans ``path`` : lit ``config.yaml`` puis applique, s'ils existent,
+    ``config.local.yaml`` et les choix faits dans le popup
+    (:func:`user_config_path`). Avec ``path`` explicite (tests) : lit uniquement ce
+    fichier, sans surcharge.
 
     Les clés inconnues sont ignorées. Le chemin de la socket est toujours
     recalculé (jamais pris dans le fichier) pour rester cohérent entre processus.
@@ -162,6 +254,7 @@ def load_config(path: Path | None = None) -> Config:
         data = _deep_merge(
             _read_yaml(_DEFAULT_CONFIG_PATH), _read_yaml(_LOCAL_CONFIG_PATH)
         )
+        data = _deep_merge(data, _user_choices())
 
     ui_raw = data.get("ui") or {}
     allowed_ui = {"theme", "width", "height"}
@@ -176,6 +269,7 @@ def load_config(path: Path | None = None) -> Config:
         "num_ctx",
         "keep_alive",
         "cloud_model",
+        "cloud_effort",
     }
     model = ModelConfig(**{k: v for k, v in model_raw.items() if k in allowed_model})
 

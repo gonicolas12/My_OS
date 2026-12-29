@@ -108,6 +108,14 @@ def test_chemins_sensibles_dans_le_home() -> None:
     )
 
 
+def test_reglages_de_my_os_sensibles() -> None:
+    # Le modèle et l'effort du mode cloud y sont enregistrés : l'IA ne se les choisit
+    # pas en écrivant le fichier, même avec un accord donné pour la session.
+    home = "/home/alice"
+    assert is_sensitive_path(f"{home}/.config/my_os/config.yaml", home=home) is True
+    assert is_sensitive_path(f"{home}/.config/my_os_autre/x", home=home) is False
+
+
 def test_chemins_quelconques_du_home_ne_sont_pas_sensibles() -> None:
     home = "/home/alice"
     assert is_sensitive_path(f"{home}/Documents/note.md", home=home) is False

@@ -80,6 +80,14 @@ def test_bascule_cloud(composer: Composer) -> None:
     assert toggled == [True] and not composer.cloud_toggle.isChecked()
 
 
+def test_choix_du_modele_visible_en_mode_cloud_seulement(composer: Composer) -> None:
+    assert composer.model_button.isHidden()
+    composer.cloud_toggle.click()
+    assert not composer.model_button.isHidden()
+    composer.set_cloud_checked(False)
+    assert composer.model_button.isHidden()
+
+
 def test_la_hauteur_suit_le_texte_jusqu_a_six_lignes(composer: Composer) -> None:
     one_line = composer.input.height()
     composer.set_text("\n".join(f"ligne {i}" for i in range(4)))

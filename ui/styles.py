@@ -404,6 +404,26 @@ QToolButton#cloudToggle:checked {{
     border-color: {p.accent};
     font-weight: 700;
 }}
+QToolButton#modelButton {{
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 13px;
+    padding: 3px 8px;
+    color: {p.text_2};
+    font-size: {FS_XS}px;
+}}
+QToolButton#modelButton:hover, QToolButton#modelButton:open {{
+    color: {p.text};
+    background-color: {p.surface_hover};
+}}
+QToolButton#modelButton:focus {{
+    color: {p.text};
+    border-color: {p.accent_border};
+}}
+QToolButton#modelButton::menu-indicator {{
+    image: none;
+    width: 0px;
+}}
 QToolButton#sendButton {{
     background-color: {p.accent};
     border: none;

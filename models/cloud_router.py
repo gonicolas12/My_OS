@@ -54,6 +54,12 @@ from core.i18n import N_, SUPPORTED_LANGUAGES, current_language, tr
 from core.logger import get_logger
 from daemon.orchestrator import Model, Plan, TokenCallback, ToolCall
 from models import secrets
+from models.cloud_models import (
+    EFFORT_LEVELS,
+    is_model_id,
+    output_limit,
+    recommended_effort,
+)
 from models.local_llm import tools_schema, with_language_reminders
 from models.prompts import system_prompt
 
@@ -61,16 +67,6 @@ from models.prompts import system_prompt
 # via core.config.ModelConfig.cloud_model.
 DEFAULT_CLOUD_MODEL = "claude-sonnet-5-6"
 
-# Plafond de tokens de sortie par tour. La réflexion du modèle en fait partie, même
-# quand son texte n'est pas renvoyé : 16 000 lui laissent la place avant la réponse et
-# les appels d'outils (un plafond atteint coupe le tour, cf. _LENGTH_STOPS).
-DEFAULT_MAX_TOKENS = 16000
-
-# Niveaux d'effort de la réflexion (comparés avec une vraie clé, cf. INTERFACES §5.2).
-EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
-# Effort retenu par modèle, envoyé explicitement : le défaut de l'API change d'un modèle
-# à l'autre. Un modèle absent d'ici garde celui de l'API (high sur Claude Sonnet 5.5).
-_MODEL_EFFORT = {"claude-sonnet-5-6": "medium"}
 # En-tête bêta qui permet de demander d'écarter un bloc de réflexion invalidé par une
 # modification de l'historique au lieu d'échouer (réflexion adaptative seulement).
 THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01"
@@ -286,7 +282,12 @@ def _make_anthropic_client(api_key: str | None) -> Any:
 
 
 def _log_response(  # pylint: disable=too-many-arguments
-    final: Any, model: str, first_word: float | None, total: float, captures: int = 0
+    final: Any,
+    model: str,
+    first_word: float | None,
+    total: float,
+    captures: int = 0,
+    effort: str | None = None,
 ) -> None:
     """Journalise une réponse du cloud : arrêt, durées, tokens facturés et captures
     d'écran envoyées avec l'appel (sans contenu).
@@ -308,7 +309,7 @@ def _log_response(  # pylint: disable=too-many-arguments
     _cloud_log.info(
         "Réponse CLOUD (%s) : arrêt %s%s, premier mot %s, durée %.1f s ; tokens : "
         "entrée %d (cache lu %d, écrit %d), sortie %d ; blocs de réflexion écartés %d ; "
-        "captures d'écran envoyées %d",
+        "captures d'écran envoyées %d ; effort %s",
         model,
         getattr(final, "stop_reason", None),
         f" ({_field(details, 'category')})" if details is not None else "",
@@ -320,6 +321,7 @@ def _log_response(  # pylint: disable=too-many-arguments
         count("output_tokens"),
         dropped,
         captures,
+        effort or "par défaut",
     )
 
 
@@ -331,7 +333,9 @@ class ClaudeClient:  # pylint: disable=too-many-instance-attributes
     à partir de la clé du trousseau.
 
     ``effort`` règle la réflexion du modèle (cf. :data:`EFFORT_LEVELS`) ; par défaut,
-    celui retenu pour ce modèle (``medium`` sur Claude Sonnet 5.6), sinon celui de l'API.
+    celui conseillé pour ce modèle (``medium`` sur Claude Sonnet 5.6), sinon celui de
+    l'API. ``max_tokens`` suit l'effort par défaut (cf.
+    :func:`models.cloud_models.output_limit`).
     Un effort inconnu lève une ``ValueError`` dès la construction. Jamais de
     ``temperature``, ``top_p`` ni ``top_k`` : refusés par ces modèles (erreur 400).
     """
@@ -343,7 +347,7 @@ class ClaudeClient:  # pylint: disable=too-many-instance-attributes
         *,
         api_key: str | None = None,
         model: str = DEFAULT_CLOUD_MODEL,
-        max_tokens: int = DEFAULT_MAX_TOKENS,
+        max_tokens: int | None = None,
         client: Any | None = None,
         screen_control: bool = True,
         effort: str | None = None,
@@ -351,8 +355,10 @@ class ClaudeClient:  # pylint: disable=too-many-instance-attributes
         if effort is not None and effort not in EFFORT_LEVELS:
             raise ValueError(f"effort inconnu : {effort!r}")
         self._model = model
-        self._max_tokens = max_tokens
-        self._effort = effort if effort is not None else _MODEL_EFFORT.get(model)
+        self._effort = effort if effort is not None else recommended_effort(model)
+        self._max_tokens = (
+            max_tokens if max_tokens is not None else output_limit(model, self._effort)
+        )
         self._client = client if client is not None else _make_anthropic_client(api_key)
         # Par langue : prompt de base partagé (+ section écran) + note « cloud »
         # honnête + contexte machine réel, et outils traduits. Les captures d'écran
@@ -441,6 +447,7 @@ class ClaudeClient:  # pylint: disable=too-many-instance-attributes
             first_word,
             time.monotonic() - started,
             captures=_count_captures(request["messages"]),
+            effort=self._effort,
         )
 
         narration = "".join(narration_parts).strip()
@@ -468,30 +475,57 @@ class CloudRouter:
     Ne construit le :class:`ClaudeClient` que lorsqu'une clé existe, et le met en
     cache. Si la clé change (l'utilisateur la corrige via le popup), le client est
     reconstruit (comparaison par empreinte, pour ne pas dupliquer le secret en RAM).
+
+    ``model`` et ``effort`` sont ceux de la configuration, pour une requête qui n'en
+    porte pas. Changer de modèle ou d'effort garde la connexion à l'API.
     """
 
     def __init__(
         self,
         *,
         model: str = DEFAULT_CLOUD_MODEL,
+        effort: str | None = None,
         client_factory: Any | None = None,
         screen_control: bool = True,
     ) -> None:
         self._model_name = model
+        self._effort = effort
+        if effort is not None and effort not in EFFORT_LEVELS:
+            # Faute de frappe dans un fichier de réglages : le mode cloud reste utilisable.
+            _cloud_log.warning(
+                "cloud_effort inconnu (%r) : effort conseillé utilisé à la place",
+                effort,
+            )
+            self._effort = None
         self._screen_control = screen_control
         # Fabrique injectable pour les tests : () -> Model. En production, None →
         # construction d'un ClaudeClient réel à partir de la clé du trousseau.
         self._client_factory = client_factory
         self._cloud: Model | None = None
+        self._built_for: tuple[str, str, str | None] | None = None
+        self._connection: Any | None = None  # client du SDK, propre à la clé
         self._fingerprint: str | None = None
 
     def is_available(self) -> bool:
         """``True`` si une clé API est configurée (donc le cloud est utilisable)."""
         return secrets.has_api_key()
 
-    def get_cloud_model(self) -> Model:
+    def _resolve(self, model: object, effort: object) -> tuple[str, str | None]:
+        """Modèle et effort d'une requête, à partir de ce que le popup a envoyé.
+
+        Une valeur absente ou invalide laisse la place à la configuration ; l'effort de
+        la configuration ne vaut que pour son modèle.
+        """
+        name = str(model) if is_model_id(model) else self._model_name
+        if effort in EFFORT_LEVELS:
+            return name, str(effort)
+        return name, self._effort if name == self._model_name else None
+
+    def get_cloud_model(self, model: object = None, effort: object = None) -> Model:
         """Renvoie le :class:`Model` cloud, en le construisant/cachant au besoin.
 
+        ``model`` et ``effort`` : le choix fait dans le popup, porté par la requête
+        (cf. INTERFACES §5.5) ; ce sont des données reçues, vérifiées ici.
         Lève :class:`CloudUnavailable` si aucune clé n'est configurée — l'appelant
         (orchestrator) replie alors proprement sur le local.
         """
@@ -499,15 +533,22 @@ class CloudRouter:
         if not key:
             raise CloudUnavailable("aucune clé API configurée (cf. models.secrets)")
         fingerprint = hashlib.sha256(key.encode("utf-8")).hexdigest()
-        if self._cloud is None or fingerprint != self._fingerprint:
-            self._cloud = (
-                self._client_factory()
-                if self._client_factory is not None
-                else ClaudeClient(
-                    api_key=key,
-                    model=self._model_name,
+        name, level = self._resolve(model, effort)
+        if fingerprint != self._fingerprint:
+            self._connection = None
+            self._fingerprint = fingerprint
+        wanted = (fingerprint, name, level)
+        if self._cloud is None or wanted != self._built_for:
+            if self._client_factory is not None:
+                self._cloud = self._client_factory()
+            else:
+                if self._connection is None:
+                    self._connection = _make_anthropic_client(key)
+                self._cloud = ClaudeClient(
+                    client=self._connection,
+                    model=name,
+                    effort=level,
                     screen_control=self._screen_control,
                 )
-            )
-            self._fingerprint = fingerprint
+            self._built_for = wanted
         return self._cloud

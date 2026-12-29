@@ -329,6 +329,8 @@ SYSTEM_SENSITIVE_ROOTS: tuple[str, ...] = (
 HOME_SENSITIVE_SUBPATHS: tuple[str, ...] = (
     ".ssh",
     ".config/systemd",
+    # Réglages de My_OS : l'IA ne choisit pas son modèle ni son effort.
+    ".config/my_os",
 )
 
 

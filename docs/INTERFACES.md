@@ -23,6 +23,10 @@ Communication sur une **socket Unix locale**. Le daemon est le **serveur** (cré
 }
 ```
 
+`cloud_model` et `cloud_effort` s'y ajoutent quand `use_cloud` vaut `true` : modèle
+Claude et effort de réflexion choisis dans le popup, ceux qu'il affiche (cf. §5.5).
+Absents ou invalides : ceux de la configuration.
+
 `language` (`"fr"` ou `"en"`) : langue de la requête, celle de l'interface du popup.
 Le daemon y répond **entièrement** : prompt système et outils décrits au modèle,
 sorties d'outils, résumés des confirmations, notices, erreurs (cf. §11). Absente ou
@@ -313,10 +317,11 @@ class ClaudeClient:                       # implémente le protocole Model (§6.
     name = "claude"
     def __init__(self, *, api_key: str | None = None,
                  model: str = "claude-sonnet-5-6",
-                 max_tokens: int = 16000,  # réflexion comprise
+                 max_tokens: int | None = None,  # réflexion comprise ; None = selon
+                                                 # l'effort (16 000 ou 64 000, §5.5)
                  client=None,              # `anthropic` importé paresseusement
                  screen_control: bool = True,
-                 effort: str | None = None): ...  # None = celui retenu pour le modèle
+                 effort: str | None = None): ...  # None = celui conseillé pour le modèle
                                                   # (5.6 : medium), sinon celui de l'API
     def respond(self, messages, on_token=None) -> Plan: ...  # streaming via on_token
 
@@ -324,9 +329,12 @@ class CloudUnavailable(RuntimeError): ...  # cloud demandé mais pas de clé
 
 class CloudRouter:                         # sélecteur de backend cloud (lazy)
     def __init__(self, *, model: str = "claude-sonnet-5-6",
+                 effort: str | None = None, # ceux de la configuration
                  client_factory=None): ...  # client_factory injectable (tests)
     def is_available(self) -> bool: ...     # = secrets.has_api_key()
-    def get_cloud_model(self) -> Model: ... # construit/cache le ClaudeClient ;
+    def get_cloud_model(self, model=None, effort=None) -> Model: ...
+                                            # choix de la requête (§5.5), vérifié ici ;
+                                            # construit/cache le ClaudeClient ;
                                             # CloudUnavailable si pas de clé
 ```
 
@@ -520,7 +528,8 @@ tantôt au local, tantôt au cloud (c'est voulu).
 
 Chaque envoi cloud est journalisé via un **logger dédié `myosd.cloud`**
 (horodatage, nom du modèle, **nombre de messages et de caractères** transmis) —
-**jamais** la clé, **jamais** le contenu. Chaque réponse aussi : raison de l'arrêt
+**jamais** la clé, **jamais** le contenu. Chaque réponse aussi : modèle et effort,
+raison de l'arrêt
 (et catégorie d'un refus), délai jusqu'au premier texte, durée, tokens facturés
 (entrée, cache lu et écrit, sortie), nombre de blocs de réflexion écartés et nombre de
 captures d'écran parties avec l'appel (une par étape du contrôle de l'écran, plus
@@ -532,6 +541,46 @@ est le logger (journald sous systemd), distinct du **journal d'audit**
 (`~/.local/share/my_os/audit.db`), réservé aux actions
 d'outils et décisions de permission (§4). La minimisation des données envoyées au
 cloud est traitée en §6 et SECURITY menace 2.
+
+### 5.5 · Choix du modèle et de l'effort dans le popup
+
+En mode cloud, un bouton à côté de « ☁ Cloud » (`ui/model_menu.py`, ex. « Sonnet 5.6 ·
+Moyen ») ouvre un menu : le modèle Claude, puis l'effort de sa réflexion. C'est
+**l'utilisateur** qui choisit, jamais le modèle.
+
+| Modèle (`models/cloud_models.py`) | Prix du token, Sonnet 5.6 = 1 | Effort conseillé |
+|---|---|---|
+| Claude Haiku 5.5 | ÷ 20 (÷ 4 au-delà de 100 000 tokens de prompt) | `medium` |
+| Claude Sonnet 5.6 (défaut) | 1 | `medium` |
+| Claude Opus 5.6 | × 2 | `medium` |
+| Claude Fable 5.2 | × 4 | `high` |
+
+- **Requête.** Le choix part avec chaque requête cloud (§1) et vaut dès la suivante :
+  le modèle affiché est celui qui répond, sans redémarrer le daemon ni dépendre de la
+  configuration qu'il a lue au démarrage. `CloudRouter.get_cloud_model` le vérifie : un
+  identifiant qui n'a pas la forme `claude-…` ou un effort inconnu laisse la place à la
+  configuration. L'effort suit d'un modèle à l'autre ; sans effort choisi, celui
+  conseillé est envoyé.
+- **Enregistrement.** `core.config.save_cloud_choice` écrit `model.cloud_model` et
+  `model.cloud_effort` dans `~/.config/my_os/config.yaml` (`$XDG_CONFIG_HOME` suivi),
+  d'un bloc ; les autres clés du fichier sont gardées, pas ses commentaires.
+  `load_config` l'applique après `config.yaml` et `config.local.yaml`, et **n'y lit que
+  ces deux clés** : ce fichier du HOME ne peut pas, par exemple, changer l'adresse du
+  modèle local. Illisible, il est ignoré et signalé au journal. `/opt/my_os/config.yaml`
+  n'est jamais modifié : il appartient à root sur l'ISO, et au dépôt ailleurs.
+- **Permissions.** `~/.config/my_os` est un emplacement sensible (`risk_levels.py`) :
+  un outil qui y écrit passe au niveau 2, redemandé même après un accord de session.
+- **Plafond de sortie.** `max_tokens` comprend la réflexion : 16 000 par tour, et
+  64 000 aux efforts `xhigh` et `max` (dès `high` pour Claude Fable), comme le conseille
+  la documentation de l'API.
+- **Conversation.** Changer de modèle ou d'effort garde la conversation ; la première
+  requête qui suit réécrit le cache de prompt, propre à chaque modèle.
+- **Modèle hors menu.** Un modèle nommé dans `config.local.yaml` (ex.
+  `claude-sonnet-5-5`) s'ajoute au menu, avec la mention « configuration ».
+
+Mesurés avec My_OS et une vraie clé : Sonnet 5.6 (`medium` et `high`) et Opus 5.6.
+Haiku 5.5, Fable 5.2 et les efforts `xhigh` et `max` suivent la documentation de l'API,
+sans essai réel à ce jour.
 
 ---
 

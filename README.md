@@ -277,7 +277,8 @@ prompts and the locked screen are never touched.
 
 **Cloud mode (optional):** turn on “☁ Cloud” under the input field, then enter your
 Anthropic API key (stored in the keyring); an indicator shows that **this** request
-goes to the cloud. Tip: `Ctrl+L` first, to minimize the data sent.
+goes to the cloud. The button next to it picks the Claude model and its thinking
+effort. Tip: `Ctrl+L` first, to minimize the data sent.
 
 ---
 
@@ -382,12 +383,14 @@ My_OS/
 │   ├── local_llm.py          # Qwen/Ollama (default)
 │   ├── prompts.py            # system prompts, one per language
 │   ├── cloud_router.py       # router + Anthropic API (opt-in)
+│   ├── cloud_models.py       # Claude models of the menu, thinking effort levels
 │   ├── secrets.py            # API key via keyring
 │   └── stub_model.py         # rule-based backend (tests / without Ollama)
 ├── ui/                       # Layer 4 — Qt popup
 │   ├── popup.py              # PySide6 window, IPC client, window states
 │   ├── chat_view.py          # conversation: bubbles, answers, tool cards
 │   ├── composer.py           # input area (Cloud, API key, send)
+│   ├── model_menu.py         # choice of the Claude model and its effort
 │   ├── window_chrome.py      # title bar (language menu) + resizing (frameless)
 │   ├── markdown_render.py    # markdown without HTML or images (QTextBrowser)
 │   ├── confirm_dialog.py     # confirmation dialog

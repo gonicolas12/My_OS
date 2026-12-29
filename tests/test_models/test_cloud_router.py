@@ -11,7 +11,7 @@ Enfin le cache de prompt : points de cache envoyés, préfixe (outils et prompt 
 identique octet pour octet d'une requête à l'autre dans une langue.
 """
 
-# pylint: disable=missing-function-docstring
+# pylint: disable=missing-function-docstring,protected-access,redefined-outer-name
 from __future__ import annotations
 
 import base64
@@ -27,11 +27,11 @@ import yaml
 from core.config import ModelConfig
 from core.i18n import use_language
 from daemon.orchestrator import ToolCall
-from models import secrets
+from models import cloud_router, secrets
+from models.cloud_models import DEFAULT_MAX_TOKENS
 from models.cloud_router import (
     CACHE_CONTROL,
     DEFAULT_CLOUD_MODEL,
-    DEFAULT_MAX_TOKENS,
     THINKING_BINDING_BETA,
     ClaudeClient,
     CloudRouter,
@@ -599,3 +599,60 @@ def test_router_reconstruit_si_la_cle_change(
 
     assert first is not second
     assert len(built) == 2  # reconstruit car l'empreinte de clé a changé
+
+
+# ---------- CloudRouter : modèle et effort choisis dans le popup ----------
+
+
+@pytest.fixture
+def connexions(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Clé présente et SDK simulé ; rend les clés des connexions ouvertes."""
+    monkeypatch.setattr(secrets, "has_api_key", lambda: True)
+    monkeypatch.setattr(secrets, "get_api_key", lambda: "sk-test")
+    opened: list[str] = []
+
+    def connect(key: str) -> object:
+        opened.append(key)
+        return _FakeAnthropic(_FakeStream([], _final([_text_block("ok")])))
+
+    monkeypatch.setattr(cloud_router, "_make_anthropic_client", connect)
+    return opened
+
+
+def _sent(model: ClaudeClient) -> tuple[str, str | None, int]:
+    kwargs = model._request([{"role": "user", "content": "salut"}])
+    effort = kwargs.get("output_config", {}).get("effort")
+    return kwargs["model"], effort, kwargs["max_tokens"]
+
+
+def test_router_suit_le_choix_de_chaque_requete(connexions: list[str]) -> None:
+    router = CloudRouter()
+    assert _sent(router.get_cloud_model()) == ("claude-sonnet-5-6", "medium", 16000)
+    opus = router.get_cloud_model("claude-opus-5-6", "xhigh")
+    assert _sent(opus) == ("claude-opus-5-6", "xhigh", 64000)
+    assert router.get_cloud_model("claude-opus-5-6", "xhigh") is opus  # caché
+    assert _sent(router.get_cloud_model("claude-fable-5-2"))[1] == "high"  # conseillé
+    # Changer de modèle garde la connexion à l'API.
+    assert connexions == ["sk-test"]
+
+
+def test_router_valeurs_invalides_remplacees_par_la_configuration(
+    connexions: list[str],
+) -> None:
+    router = CloudRouter(model="claude-opus-5-6", effort="low")
+    for model, effort in ((None, None), ("gpt-5", "extreme"), (12, ["high"])):
+        assert _sent(router.get_cloud_model(model, effort))[:2] == (
+            "claude-opus-5-6",
+            "low",
+        )
+    # L'effort de la configuration ne vaut que pour son modèle.
+    assert _sent(router.get_cloud_model("claude-sonnet-5-6"))[1] == "medium"
+
+
+def test_router_effort_inconnu_en_configuration_signale(
+    connexions: list[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING, logger="myosd.cloud"):
+        router = CloudRouter(effort="extreme")
+    assert "extreme" in caplog.text
+    assert _sent(router.get_cloud_model())[1] == "medium"
