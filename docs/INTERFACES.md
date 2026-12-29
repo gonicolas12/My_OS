@@ -134,6 +134,13 @@ avant toute action :
   (jamais cliqué par le modèle) et de la barre (jamais lue comme contenu de l'écran). Sans
   accusé dans les 5 s, la session n'ouvre pas. Un `control_state` d'une requête inconnue
   est ignoré (pas d'indicateur, donc pas de contrôle).
+- Une confirmation demandée pendant le contrôle s'ouvre **sans prendre le focus**
+  (`ConfirmDialog(shield=…)`, `ui/key_shield.py`) : le prendre annulait la saisie en cours
+  dans l'application (GTK abandonne l'édition d'une case quand sa fenêtre perd le focus).
+  Elle se répond à la souris. Les touches sont retenues tant que la question est posée :
+  Entrée, Espace et Échap refusent, Tab donne le focus à la fenêtre, les autres ne vont
+  nulle part. Le clavier est rendu avant l'envoi du `confirmation_response`. S'il ne peut
+  pas être retenu, la fenêtre prend le focus, comme hors contrôle.
 - `stop_control` : bouton ■ cliqué ; le daemon arrête aussitôt (même effet qu'Échap).
 - `control_state` inactif : fin de la session (`finished`), arrêt par l'utilisateur
   (`user`) ou incident (`error`, popup perdu ou indicateur absent) ; l'indicateur s'éteint
@@ -1005,7 +1012,8 @@ class ComputerBackend(Protocol):         # production : DesktopBackend (X11 + AT
     def focused_element(self) -> Element | None: ...
     def accessible_at(self, x: int, y: int) -> list[Element]: ...
     def screen_locked(self) -> bool: ...
-    def keyboard_grabbed(self) -> bool: ...           # menu, « Log out » d'Xfce…
+    def keyboard_grabbed(self) -> bool: ...           # menu, « Log out » d'Xfce… ;
+                                                      # sans prendre le clavier
     def check_guard(self) -> None: ...                # ControlStopped si arrêté
     def click(self, x, y, *, button="left", count=1) -> None: ...
     def type_text(self, text: str) -> None: ...      # sur une ligne ; sinon key("Return")

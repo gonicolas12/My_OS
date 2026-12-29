@@ -260,8 +260,11 @@ class X11Desktop:  # pylint: disable=too-many-public-methods
         active, et une confirmation de My_OS s'afficherait sous lui (vu en VM :
         ces fenêtres-là sont hors du gestionnaire de fenêtres, au-dessus de tout).
 
-        Essai de prise du clavier, relâchée aussitôt. Sans serveur X joignable :
-        ``False`` (aucune action n'y est de toute façon possible).
+        Le clavier est demandé pour une fenêtre jamais affichée : le serveur répond
+        « déjà pris », ou refuse parce qu'elle n'est pas visible, et ne le donne donc
+        jamais. Une vraie prise, même relâchée aussitôt, retirait le focus à
+        l'application, et GTK annulait la saisie en cours dans une case (vu en VM).
+        Sans serveur X joignable : ``False`` (aucune action n'y est possible).
         """
         try:
             from Xlib import X  # pylint: disable=import-outside-toplevel
@@ -272,13 +275,12 @@ class X11Desktop:  # pylint: disable=too-many-public-methods
         except DesktopError:
             return False
         try:
-            status = disp.screen().root.grab_keyboard(
+            hidden = disp.screen().root.create_window(
+                -1, -1, 1, 1, 0, 0, window_class=X.InputOnly
+            )
+            status = hidden.grab_keyboard(
                 False, X.GrabModeAsync, X.GrabModeAsync, X.CurrentTime
             )
-            if status == X.GrabSuccess:
-                disp.ungrab_keyboard(X.CurrentTime)
-                disp.sync()
-                return False
             return status in (X.AlreadyGrabbed, X.GrabFrozen)
         except Exception:  # noqa: BLE001  # pylint: disable=broad-exception-caught
             return False

@@ -663,6 +663,12 @@ MESSAGES: dict[str, str] = {
         "Accept only if you asked for it yourself."
     ),
     "Autoriser pour cette demande": "Allow for this request",
+    "Le clavier reste à l'application, pour ne pas annuler une saisie en cours : "
+    "répondez à la souris. Entrée refuse ; Tab donne le clavier à cette fenêtre.": (
+        "The keyboard stays with the application, so that an edit in progress is not "
+        "cancelled: answer with the mouse. Enter denies; Tab gives the keyboard to "
+        "this window."
+    ),
     # ---- ui/control_overlay.py -----------------------------------------------------
     "My_OS contrôle l'ordinateur": "My_OS is controlling the computer",
     "Le modèle observe et agit pour vous…": "The model observes and acts for you…",

@@ -189,6 +189,16 @@ n'importe quelle action devient un clic.
   contrôle s'affiche au-dessus de la barre, jamais dessous : sur un petit écran où elle
   ne tient pas au-dessus, la barre cesse de se remettre au premier plan le temps de la
   question (aucune action n'a lieu pendant ce temps).
+- **Confirmation sans focus, clavier retenu.** Pendant le contrôle, la confirmation laisse
+  le focus à l'application pilotée : le prendre annulait la saisie en cours, et le texte
+  approuvé n'allait nulle part (vu en VM). Pour que l'Entrée d'un utilisateur qui veut
+  refuser ne valide pas le formulaire en question, le popup retient toutes les touches
+  tant que la question est posée (`ui/key_shield.py`) : Entrée, Espace et Échap refusent,
+  Tab donne le focus à la fenêtre (le clavier reste retenu jusqu'à ce que le serveur X
+  confirme qu'elle l'a), les autres ne vont nulle part. La réponse part au
+  **relâchement** de la touche, sinon la répétition d'une Entrée tenue irait à
+  l'application. Accorder demande toujours un clic, ou Tab puis un bouton. Si les touches
+  de refus sont déjà prises par un autre programme, la fenêtre prend le focus.
 - **Arrêt garanti.** Échap (écoute globale, sans capture ; les Échap injectés par le
   modèle sont décomptés un à un), le bouton ■, ou un popup déconnecté arrêtent la
   session ; dès lors un **garde**, vérifié avant chaque événement injecté et chaque
@@ -224,7 +234,9 @@ n'importe quelle action devient un clic.
 - **Clavier tenu par un autre programme.** Un menu ouvert ou la fenêtre « Log out »
   d'Xfce prend tout le clavier et passe au-dessus de toute fenêtre, confirmations de
   My_OS comprises : aucune pile de fenêtres ne peut l'éviter. La cible de chaque action
-  dit donc si le clavier est tenu (essai de prise du clavier, relâchée aussitôt). Dans
+  dit donc si le clavier est tenu (il est demandé pour une fenêtre jamais affichée, que le
+  serveur X refuse toujours ; jusqu'à la v1.14, il était pris un instant, ce qui annulait
+  la saisie en cours dans une case). Dans
   ce cas, rien n'est tapé (seul Échap passe, pour fermer le menu), et une action qui
   demanderait une confirmation est bloquée : My_OS ne pose jamais une question qui
   serait cachée et dont l'Entrée irait ailleurs.

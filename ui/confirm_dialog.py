@@ -16,6 +16,11 @@ La fenêtre reste **au-dessus** du popup (lui-même « toujours au-dessus ») : 
 le gestionnaire de fenêtres la place dessous et l'utilisateur ne voit pas ce
 qu'il approuve.
 
+Pendant le contrôle de l'ordinateur, elle s'ouvre **sans prendre le focus** (paramètre
+``shield``) : le prendre annulait la saisie en cours dans l'application pilotée. Elle se
+répond à la souris ; au clavier, Entrée refuse et Tab lui donne le focus (cf.
+:mod:`ui.key_shield`).
+
 La portée *this_file* est volontairement absente du jalon 2 (rarement utile
 en pratique pour les outils fichiers ; pourra être ajoutée plus tard).
 
@@ -48,6 +53,7 @@ from PySide6.QtWidgets import (
 from core.i18n import N_, tr
 from ui.chat_view import RichText
 from ui.icons import logo_icon
+from ui.key_shield import KeyShield
 from ui.styles import build_stylesheet
 
 _LEVEL_BADGE = {
@@ -81,6 +87,11 @@ IMITATED_CONVERSATION = N_(
     "(collé dans une demande, ou lu) : il peut réclamer une action à votre place. "
     "N'acceptez que si c'est vous qui l'avez demandée."
 )
+# Confirmation sans focus, pendant le contrôle de l'ordinateur (cf. ui/key_shield.py).
+KEYBOARD_HINT = N_(
+    "Le clavier reste à l'application, pour ne pas annuler une saisie en cours : "
+    "répondez à la souris. Entrée refuse ; Tab donne le clavier à cette fenêtre."
+)
 _AFTER_READING_MAX = 3  # fichiers nommés, les autres résumés par « … »
 # Libellés sur une ligne ; valeurs qui se replient (jamais tronquées) : l'utilisateur
 # doit voir le chemin COMPLET de ce qu'il approuve, même très long.
@@ -95,10 +106,22 @@ _FRAME_SETTLE_MS = 150
 
 
 class ConfirmDialog(QDialog):
-    """Dialog modal de confirmation. Le résultat est lu via :attr:`response`."""
+    """Dialog modal de confirmation. Le résultat est lu via :attr:`response`.
 
-    def __init__(self, payload: dict, parent: QWidget | None = None) -> None:
+    ``shield`` : bouclier du clavier déjà en place ; la fenêtre laisse alors le focus
+    à l'application pilotée. Celui qui l'a posé le retire une fois la réponse connue.
+    """
+
+    def __init__(
+        self,
+        payload: dict,
+        parent: QWidget | None = None,
+        *,
+        shield: KeyShield | None = None,
+    ) -> None:
         super().__init__(parent)
+        self._shield = shield
+        self._keyboard_hint: QLabel | None = None
         self._payload = payload
         self._response: tuple[str, str | None] | None = None
         self._deny_btn: QPushButton | None = None
@@ -106,6 +129,12 @@ class ConfirmDialog(QDialog):
         # Même couche que le popup (WindowStaysOnTopHint) : sans ce drapeau, xfwm
         # et consorts ouvrent la confirmation SOUS le popup, donc invisible.
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+        if shield is not None:
+            self.setWindowFlag(Qt.WindowType.WindowDoesNotAcceptFocus, True)
+            self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+            shield.refused.connect(self.reject)
+            shield.focus_requested.connect(self.take_focus)
+            shield.handed_over.connect(self._on_keyboard_received)
         self.setObjectName("confirmDialog")
         self.setWindowIcon(logo_icon())
         if parent is None:
@@ -117,11 +146,31 @@ class ConfirmDialog(QDialog):
         """Au premier plan, focus sur « Refuser » (Entrée ne valide jamais par réflexe)."""
         super().showEvent(event)
         self.raise_()
-        self.activateWindow()
+        if self._shield is None:
+            self.activateWindow()
         if self._deny_btn is not None:
             self._deny_btn.setFocus()
         QTimer.singleShot(0, self.fit_contents)
         QTimer.singleShot(_FRAME_SETTLE_MS, self, self._stay_clear)
+
+    def take_focus(self) -> None:
+        """Tab pendant une confirmation sans focus : la fenêtre demande le focus.
+
+        Le bouclier retient le clavier jusqu'à ce qu'elle l'ait vraiment : une touche
+        pressée entre-temps irait encore à l'application.
+        """
+        # Sur la fenêtre native : changer le drapeau du QDialog la fermerait.
+        handle = self.windowHandle()
+        if handle is not None:
+            handle.setFlag(Qt.WindowType.WindowDoesNotAcceptFocus, False)
+        self.raise_()
+        self.activateWindow()
+        if self._shield is not None:
+            self._shield.hand_over(int(self.winId()))
+
+    def _on_keyboard_received(self) -> None:
+        if self._keyboard_hint is not None:
+            self._keyboard_hint.hide()
 
     def fit_contents(self) -> None:
         """Agrandit la fenêtre à son contenu une fois affichée.
@@ -300,6 +349,17 @@ class ConfirmDialog(QDialog):
             reinforced.setObjectName("dialogHint")
             reinforced.setWordWrap(True)
             layout.addWidget(reinforced)
+
+        if self._shield is not None:
+            hint = QLabel(tr(KEYBOARD_HINT))
+            hint.setObjectName("keyboardHint")
+            hint.setWordWrap(True)
+            # Sa place reste prise une fois caché : sinon la pastille s'étire.
+            policy = hint.sizePolicy()
+            policy.setRetainSizeWhenHidden(True)
+            hint.setSizePolicy(policy)
+            layout.addWidget(hint)
+            self._keyboard_hint = hint
 
         layout.addSpacing(4)
         button_row = QHBoxLayout()

@@ -68,6 +68,7 @@ from ui.composer import Composer
 from ui.confirm_dialog import ConfirmDialog
 from ui.control_overlay import ControlOverlay
 from ui.icons import logo_icon
+from ui.key_shield import KeyShield
 from ui.qt_translations import apply_qt_language
 from ui.styles import CHAT_COLUMN_MAX, build_stylesheet
 from ui.wayland_layer import is_wayland, prepare_layer_shell
@@ -742,8 +743,12 @@ class Popup(QWidget):  # pylint: disable=too-many-instance-attributes
         # s'ouvre seule, au-dessus de l'application pilotée et de la barre d'arrêt,
         # qui ne cache jamais ses boutons (petit écran). Aucune action n'a lieu
         # pendant la question : l'indicateur cesse de se remettre au premier plan.
-        dialog = ConfirmDialog(payload, parent=self)
+        # Elle laisse le focus à cette application (le prendre annulerait une saisie en
+        # cours) si le clavier peut être retenu ; sinon elle le prend, comme ailleurs.
         overlay = self._overlay if self._control_request is not None else None
+        shield = KeyShield(self) if overlay is not None else None
+        held = shield is not None and shield.install()
+        dialog = ConfirmDialog(payload, parent=self, shield=shield if held else None)
         bar = overlay.bar_rect() if overlay is not None else None
         if overlay is not None and bar is not None:
             dialog.keep_clear_of(bar)
@@ -751,6 +756,9 @@ class Popup(QWidget):  # pylint: disable=too-many-instance-attributes
         try:
             dialog.exec()
         finally:
+            if shield is not None:
+                shield.release()  # avant la réponse : l'action peut taper aussitôt
+                shield.deleteLater()
             if overlay is not None:
                 overlay.set_raising(True)
         decision, scope = dialog.response
