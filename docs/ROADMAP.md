@@ -1157,6 +1157,34 @@ Plus modestes, et directement issues de l'usage réel :
   chaque langue, mêmes décisions ; avec le vrai modèle (carte graphique de l'hôte) :
   Mousepad, arrêt par Échap en pleine frappe (champ du popup vide), terminal refusé
   par trois chemins, commande tapée dans « Run Program » escaladée et refusée.
+- ~~**Une frappe dans un menu perdait le début du texte**~~ — fait (décembre 2026, après
+  la v1.14, à livrer dans une prochaine ISO) : pour une liste à écrire dans Mousepad, le
+  modèle local désigne parfois le menu « File » comme champ (5 fois sur 24 en français,
+  jamais en anglais). `type_text` cliquait dessus, le menu s'ouvrait, et le premier
+  article s'y perdait, avec « Texte tapé » pour résultat. Il refuse maintenant, sans
+  clic, un élément qui ne reçoit jamais de texte (menu, bouton, case, onglet, lien,
+  curseur) et donne les numéros des champs ; les rôles incertains (texte lu par OCR,
+  cellule, élément de liste, icône) restent permis. Le même chemin pressait un bouton
+  « Supprimer » sans la confirmation de `click` (cf. [SECURITY.md](SECURITY.md)
+  menace 5). Mesuré avec le vrai modèle (Ollama 0.40.26, Mousepad simulé) : après un
+  refus, il désigne le bon champ 12 fois sur 12 dans chaque langue ; liste complète 12
+  fois sur 12 en français, dont 3 après un refus.
+  Validé en VM (ISO candidate de la v1.15, vrai Mousepad) : avec des appels écrits
+  d'avance, l'ancien code laisse le menu ouvert et perd le texte, le nouveau refuse sans
+  rien ouvrir, puis tape dans le champ désigné ; avec le vrai modèle, les 9 listes tapées
+  (7 en français, 2 en anglais) sont complètes, sans qu'il ait visé le menu.
+- ~~**Une frappe pouvait presser « Supprimer » sans confirmation**~~ — fait (décembre
+  2026, après la v1.14, à livrer dans une prochaine ISO) : pendant un contrôle accordé,
+  `click` et `press_keys` demandaient l'accord devant un libellé destructeur ou sortant,
+  pas `type_text`, qui pouvait pourtant l'actionner : en cliquant sur l'élément désigné
+  (texte lu par OCR, élément de liste, icône), par une espace, Entrée ou un retour à la
+  ligne quand il a le focus, ou par une tabulation qui l'atteint, suivie d'une espace ou
+  d'Entrée. Ces frappes passent au niveau 2, et la question nomme le bouton. Prouvé en VM
+  (ISO candidate de la v1.15, application témoin qui note les appuis) : « Supprimer »
+  pressé sans question dans ces cinq cas avec le code de la v1.14, question posée et rien
+  de pressé après un refus avec le nouveau ; 42 scénarios de permissions dans chaque
+  langue, mêmes décisions ; avec le vrai modèle, 4 demandes ordinaires, dont une phrase
+  dans un champ « Envoyer un message », sans question de plus.
 - ~~**Frappe en cours après l'arrêt du contrôle**~~ — fait (novembre 2026, après la
   v1.9, à livrer dans la prochaine ISO) : le garde était bien revérifié entre deux
   morceaux de 16 caractères, mais le `xdotool` du morceau en cours n'était pas

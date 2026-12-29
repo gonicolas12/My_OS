@@ -142,6 +142,35 @@ def test_actions_de_l_ecran_decrites_en_anglais_meme_cible() -> None:
     assert result.output.startswith("Clicked [1] “Enregistrer”.")
 
 
+def test_saisie_dans_un_bouton_refusee_en_anglais() -> None:
+    backend = _editor()
+    tools = screen_tools(backend)
+    backend.observe()
+    with use_language("en"):
+        args = tools["type_text"].normalize_args({"text": "a", "element": 1})
+        result = tools["type_text"].run(args)
+    assert not result.success and backend.actions == []
+    assert result.output == (
+        "type_text: [1] (button) is not a field: nothing was clicked or typed. "
+        "Try again with the number of a field: [2] text field."
+    )
+
+
+def test_frappe_qui_presserait_un_bouton_dite_en_anglais() -> None:
+    button = make_element(
+        "button", "Supprimer", Rect(700, 400, 80, 30), states=("focused",)
+    )
+    tool = screen_tools(FakeBackend([make_window()], [button], focused=button))[
+        "type_text"
+    ]
+    with use_language("en"):
+        args = tool.normalize_args({"text": "yes", "enter": True})
+        summary = tool.describe(args)
+    assert tool.escalate(args) == 2
+    assert summary is not None
+    assert summary.endswith(" — typing may trigger “Supprimer”")
+
+
 def test_bouton_destructeur_escalade_dans_les_deux_langues() -> None:
     # Les libellés d'action irréversible sont reconnus en français ET en anglais,
     # quelle que soit la langue de My_OS : l'écran est dans celle du système.
