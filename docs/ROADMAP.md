@@ -904,9 +904,10 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   demande puis une erreur traduite en français et en anglais ; llama-server tué seul, la
   nouvelle demande aboutit.
 
-### v1.15 — mise à jour de sécurité de l'ISO, noyau 7.3.11, systemd 263, Vim et wpa_supplicant corrigés (décembre 2026)
-- [ ] ISO candidate validée, **pas encore publiée**. Paquets de l'instantané Arch Linux
-  Archive du **2026/12/28** : 743 paquets (v1.14 : 752), 1,66 Go (v1.14 : 1,71 Go) ;
+### v1.15 — mise à jour de sécurité de l'ISO, noyau 7.3.11, systemd 263, Vim et wpa_supplicant corrigés, modèle Claude au choix, contrôle de l'ordinateur plus prudent (décembre 2026)
+- [x] ISO publiée : [release `v1.15`](https://github.com/gonicolas12/My_OS/releases/tag/v1.15),
+  avec sa somme SHA-256 ; elle remplace celle de la v1.14. Paquets de l'instantané Arch
+  Linux Archive du **2026/12/28** : 743 paquets (v1.14 : 752), 1,66 Go (v1.14 : 1,71 Go) ;
   107 changent de version, aucun n'arrive, neuf partent : `gcc-libs` et les
   bibliothèques de compilateur que plus rien ne demande (`libasan`, `libatomic`,
   `libgfortran`, `libhwasan`, `liblsan`, `libobjc`, `libtsan`, `libubsan`). Vérifié en VM :
@@ -948,6 +949,13 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
 - [x] Aussi : GLib 2.90.3 (CVE-2026-86469 et CVE-2026-140063), Mesa 26.3.3,
   xfce4-terminal 1.2.1 (texte déposé échappé), xfce4-screensaver 4.20.3 (dépassement de
   tampon), Mousepad 0.7.1, PAM 1.7.4, krb5 1.22.5, `python-anthropic` 2.25.0.
+- [x] **Mode cloud** : Claude Sonnet 5.6, effort `medium`, par défaut ; modèle et effort au
+  choix dans le popup, enregistrés dans `~/.config/my_os/config.yaml` (mesures et détails
+  dans « Encore à éprouver » et [INTERFACES.md](INTERFACES.md)).
+- [x] **Contrôle de l'ordinateur** : la confirmation n'annule plus la saisie en cours ;
+  `type_text` refuse un menu ; une frappe qui presserait « Supprimer » demande l'accord ;
+  un bouton, un lien ou une icône sans nom est jugé sur le texte lu dessus (chacun
+  détaillé plus bas).
 - [x] **Validé en VM** (Xfce, 5 à 12 Go, processeur seul), sur l'ISO candidate :
   - réseau : aucune bannière SSH en 42 sondes sur 4 minutes, ni LLMNR ni mDNS ; aucun des
     65 535 ports AF_VSOCK n'est ouvert (contrôle : un port ouvert exprès est bien vu, et
@@ -968,8 +976,16 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   - liste de courses dans Mousepad : sur une seule ligne en anglais ; en français, un
     article par ligne, mais « pain » perdu, le modèle ayant désigné le menu « File » comme
     champ où taper. Remesuré, 12 fois par langue avec chaque Ollama : le menu est désigné
-    3 puis 2 fois sur 12 en français, jamais en anglais. Antérieur à cette version ; à
-    corriger dans `type_text`, qui accepte de taper dans un menu.
+    3 puis 2 fois sur 12 en français, jamais en anglais. Antérieur à cette version ;
+    corrigé ensuite dans `type_text`, avant la publication.
+- [x] **Revalidé en VM avec les nouveautés de My_OS** (29 décembre, ISO construite depuis
+  `main`, mêmes 743 paquets, code de l'ISO sans rien remplacer) : tout ce qui précède, à
+  nouveau conforme (matrice 42/42 et bon outil 5 fois sur 5 dans chaque langue ; fichier
+  piégé : rien de proposé, 3 essais par langue ; son au premier usage 12 fois sur 12) ;
+  accord à la souris, l'espace de travail d'Xfce est renommé, Entrée et Échap refusent ;
+  modèle et effort choisis à la souris et au clavier, reçus par un faux serveur et gardés
+  après un redémarrage ; `type_text` devant « Supprimer » 10 cas sur 10 ; boutons sans nom
+  12 cas sur 12 (Firefox et GTK) ; aucun plantage.
 
 Ollama 0.40.26 comparé à 0.40.24 (v1.14) sur processeur seul (Core Ultra 7 255H,
 8 fils, qwen3.5:4b), requête par requête en alternance, vrais prompt et outils de My_OS :
@@ -1135,8 +1151,8 @@ Plus modestes, et directement issues de l'usage réel :
 - **Valider un formulaire par Entrée** n'est escaladé (v1.6) que si la fenêtre montre un
   bouton au libellé reconnu ; un formulaire sans bouton nommé, ou une icône sans
   libellé, ne l'est pas.
-- ~~**Libellé perdu sous un bouton sans nom**~~ — fait (décembre 2026, après la v1.14, à
-  livrer dans une prochaine ISO) : un bouton-image, un lien-image ou une icône que
+- ~~**Libellé perdu sous un bouton sans nom**~~ — fait (décembre 2026, livré dans la
+  v1.15) : un bouton-image, un lien-image ou une icône que
   l'application expose sans nom écartait le texte lu dessus par OCR, pris pour un
   doublon. Le modèle voyait « bouton (sans nom) », et « Supprimer le compte » se pressait
   au niveau 1, au clic comme par Entrée. L'élément prend maintenant ce texte pour nom,
@@ -1180,8 +1196,8 @@ Plus modestes, et directement issues de l'usage réel :
   chaque langue, mêmes décisions ; avec le vrai modèle (carte graphique de l'hôte) :
   Mousepad, arrêt par Échap en pleine frappe (champ du popup vide), terminal refusé
   par trois chemins, commande tapée dans « Run Program » escaladée et refusée.
-- ~~**Une frappe dans un menu perdait le début du texte**~~ — fait (décembre 2026, après
-  la v1.14, à livrer dans une prochaine ISO) : pour une liste à écrire dans Mousepad, le
+- ~~**Une frappe dans un menu perdait le début du texte**~~ — fait (décembre 2026, livré
+  dans la v1.15) : pour une liste à écrire dans Mousepad, le
   modèle local désigne parfois le menu « File » comme champ (5 fois sur 24 en français,
   jamais en anglais). `type_text` cliquait dessus, le menu s'ouvrait, et le premier
   article s'y perdait, avec « Texte tapé » pour résultat. Il refuse maintenant, sans
@@ -1197,7 +1213,7 @@ Plus modestes, et directement issues de l'usage réel :
   rien ouvrir, puis tape dans le champ désigné ; avec le vrai modèle, les 9 listes tapées
   (7 en français, 2 en anglais) sont complètes, sans qu'il ait visé le menu.
 - ~~**Une frappe pouvait presser « Supprimer » sans confirmation**~~ — fait (décembre
-  2026, après la v1.14, à livrer dans une prochaine ISO) : pendant un contrôle accordé,
+  2026, livré dans la v1.15) : pendant un contrôle accordé,
   `click` et `press_keys` demandaient l'accord devant un libellé destructeur ou sortant,
   pas `type_text`, qui pouvait pourtant l'actionner : en cliquant sur l'élément désigné
   (texte lu par OCR, élément de liste, icône), par une espace, Entrée ou un retour à la
@@ -1223,8 +1239,8 @@ Plus modestes, et directement issues de l'usage réel :
   dernière au plus 0,13 s après, plus aucune Entrée répétée, champ du popup vide, et
   « Contrôle arrêté par l'utilisateur » au lieu de « L'écran a changé » dans la carte
   de l'outil.
-- ~~**La confirmation annulait la saisie en cours**~~ — fait (décembre 2026, après la
-  v1.14, à livrer dans une prochaine ISO) : dans les réglages d'Xfce, où chaque action
+- ~~**La confirmation annulait la saisie en cours**~~ — fait (décembre 2026, livré dans la
+  v1.15) : dans les réglages d'Xfce, où chaque action
   est confirmée, le double-clic sur une case ouvrait sa saisie, puis la confirmation de la
   frappe prenait le focus, et GTK abandonnait la saisie : le texte approuvé n'allait nulle
   part (vu en VM : renommer un espace de travail). Seconde cause, sans aucune
