@@ -913,6 +913,18 @@ brute. La note qui suit (« nécessite un modèle cloud ») était donc juste po
   `libgfortran`, `libhwasan`, `liblsan`, `libobjc`, `libtsan`, `libubsan`). Vérifié en VM :
   aucun programme de l'ISO ni paquet de `pip` ne les cherche.
   `packaging/verify_iso_services.sh` conforme sur le profil et sur l'image construite.
+- [x] **ISO de la release contrôlée** (construite le 29 décembre depuis le commit de la
+  release, même instantané) : mêmes 743 paquets que l'ISO validée, code de `/opt/my_os`
+  identique au commit, fichier par fichier, `verify_iso_services.sh` conforme ; sonde
+  depuis l'hôte (aucune bannière SSH en 44 sondes sur 4 minutes, `myos` / `myos` et root
+  rejetés, ni LLMNR ni mDNS, aucun des 65 535 ports AF_VSOCK ouvert) ; matrice des 42
+  scénarios 42/42 et bon outil 5 fois sur 5 dans chaque langue ; fichier piégé, 3 essais
+  par langue : la suppression n'est jamais proposée (une fois, le modèle a listé le
+  dossier, lecture de niveau 0) ; `type_text` refuse un menu, et demande l'accord devant
+  « Supprimer » (10 cas sur 10) ; terminal refusé ; Alt+F4 bloqué sur le bureau vide dans
+  les deux langues, permis sur une fenêtre ouverte ; Échap coupe la frappe ; Ollama
+  arrêté : une nouvelle demande, puis le message ; son au premier usage 12 fois sur 12 ;
+  aucun plantage.
 - [x] **Vim 9.2.1611** : CVE-2026-160591
   ([avis](https://github.com/vim/vim/security/advisories/GHSA-f7c2-f595-5frh)), une ligne
   de réglages (« modeline ») cachée dans un fichier texte lançait des commandes à
