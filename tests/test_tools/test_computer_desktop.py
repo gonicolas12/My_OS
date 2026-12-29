@@ -10,6 +10,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -327,6 +328,49 @@ def test_echec_de_xdotool_signale() -> None:
     desktop, _, _ = _desktop(returncode=1)
     with pytest.raises(DesktopError, match="xdotool windowactivate"):
         desktop.activate(42)
+
+
+class _GrabDisplay:
+    """Serveur X réduit à la prise du clavier. ``status`` : sa réponse."""
+
+    def __init__(self, status: int) -> None:
+        self.status = status
+        self.asked_on: list[object] = []
+        self.closed = False
+
+    def screen(self) -> object:
+        return SimpleNamespace(root=self)
+
+    def create_window(self, *_geometry: int, **_options: object) -> object:
+        hidden = SimpleNamespace(name="jamais affichée")
+
+        def grab_keyboard(*_args: object) -> int:
+            self.asked_on.append(hidden)
+            return self.status
+
+        hidden.grab_keyboard = grab_keyboard  # pas de « map » : l'afficher échouerait
+        return hidden
+
+    def close(self) -> None:
+        self.closed = True
+
+
+@pytest.mark.parametrize(
+    ("status", "held"),
+    [(1, True), (4, True), (3, False)],  # AlreadyGrabbed, GrabFrozen, GrabNotViewable
+)
+def test_clavier_tenu_sans_jamais_le_prendre(
+    monkeypatch: pytest.MonkeyPatch, status: int, held: bool
+) -> None:
+    # Prendre le clavier, même un instant, retire le focus à l'application : GTK
+    # annulait la saisie en cours dans une case. La demande porte sur une fenêtre jamais
+    # affichée (la racine, elle, n'a pas de « grab_keyboard » ici).
+    pytest.importorskip("Xlib")
+    display = _GrabDisplay(status)
+    monkeypatch.setattr(X11Desktop, "_open", staticmethod(lambda: display))
+    assert X11Desktop().keyboard_grabbed() is held
+    assert len(display.asked_on) == 1
+    assert display.closed
 
 
 def test_bouton_et_direction_inconnus() -> None:

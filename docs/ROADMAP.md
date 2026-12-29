@@ -1172,6 +1172,25 @@ Plus modestes, et directement issues de l'usage réel :
   dernière au plus 0,13 s après, plus aucune Entrée répétée, champ du popup vide, et
   « Contrôle arrêté par l'utilisateur » au lieu de « L'écran a changé » dans la carte
   de l'outil.
+- ~~**La confirmation annulait la saisie en cours**~~ — fait (décembre 2026, après la
+  v1.14, à livrer dans une prochaine ISO) : dans les réglages d'Xfce, où chaque action
+  est confirmée, le double-clic sur une case ouvrait sa saisie, puis la confirmation de la
+  frappe prenait le focus, et GTK abandonnait la saisie : le texte approuvé n'allait nulle
+  part (vu en VM : renommer un espace de travail). Seconde cause, sans aucune
+  confirmation : l'essai qui dit si un autre programme tient le clavier
+  (`keyboard_grabbed`) le prenait un instant, ce qui suffisait à annuler la saisie dans
+  toute liste GTK. Désormais la fenêtre s'ouvre sans prendre le focus et se répond à la
+  souris ; le popup retient le clavier tant qu'elle est là (`ui/key_shield.py`) : Entrée,
+  Espace et Échap refusent, Tab lui donne le focus. L'essai du clavier ne le prend plus.
+  Éprouvé avec une application témoin qui note chaque touche reçue : Entrée, Maj+Entrée,
+  Ctrl+Entrée, Entrée tenue 1,2 s, Tab puis Entrée coup sur coup, lettres : aucune ne lui
+  parvient (sauf Maj ou Ctrl seules, sans effet), et seule une approbation tape le texte.
+  Limites : la réponse au clavier (Tab)
+  et toute touche pressée pendant la question annulent encore la saisie, comme avant.
+  Validé en VM (ISO candidate de la v1.15, Xorg 26.1, vrai Xfce) : l'espace de travail
+  est renommé après un accord à la souris, en français et en anglais, alors qu'il gardait
+  son nom avec le code de la v1.14 ; Entrée, Entrée tenue et Échap refusent ; hors
+  contrôle, la confirmation prend le focus comme avant.
 - **Temps de réponse sans GPU** : ~10 s par demande neuve en VM 8 cœurs depuis les lots
   de 256 tokens, mais 1 min 20 à près de 2 min quand le modèle doit être chargé
   (première requête de la session, ou après 1 h sans requête) : il relit alors tout le

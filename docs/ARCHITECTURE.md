@@ -153,6 +153,7 @@ Interface invoquée au raccourci. Nouvelle vue en PySide6, mais la **logique** d
 | `ui/window_chrome.py` | barre de titre (rappel « Échap pour fermer », menu de la langue FR/EN, boutons) et poignées de redimensionnement d'une fenêtre sans cadre système |
 | `ui/markdown_render.py` | découpage texte / blocs de code et mise en forme du markdown (`QTextDocument`, sans HTML brut ni image) |
 | `ui/confirm_dialog.py` | dialogue de confirmation d'action (et d'accord pour le contrôle de l'ordinateur) |
+| `ui/key_shield.py` | clavier retenu (X11) pendant une confirmation qui laisse le focus à l'application pilotée |
 | `ui/control_overlay.py` | indicateur du contrôle de l'ordinateur : bords de l'écran lumineux (orange clair, fondus d'apparition et de disparition, respiration) et barre d'arrêt « Cliquez ici ■ ou appuyez sur Échap pour arrêter » |
 | `ui/icons.py` | icônes et logo dessinés au `QPainter` (aucun fichier image, pas de QtSvg) |
 | `ui/styles.py` | jetons de design et feuille QSS, charte noir/orange (gabarit de l'interface de My_AI) |

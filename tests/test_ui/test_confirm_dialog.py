@@ -21,7 +21,7 @@ QtTest = pytest.importorskip("PySide6.QtTest")
 QtWidgets = pytest.importorskip("PySide6.QtWidgets")
 
 from ui.chat_view import RichText
-from ui.confirm_dialog import ConfirmDialog
+from ui.confirm_dialog import KEYBOARD_HINT, ConfirmDialog
 
 
 def _payload(level: int, scopes: list[str], elevation: bool = False) -> dict:
@@ -251,3 +251,102 @@ def test_cible_technique_de_l_ecran_non_affichee(app: object) -> None:
     assert "Taper « ls » dans « Terminal »" in details
     assert '"text": "ls"' in details
     assert "window_id" not in details and "48234499" not in details
+
+
+# ---- confirmation sans focus, pendant le contrôle de l'ordinateur ------------------
+
+
+class _Shield(QtCore.QObject):
+    """Bouclier du clavier déjà en place (cf. ``ui/key_shield.py``)."""
+
+    refused = QtCore.Signal()
+    focus_requested = QtCore.Signal()
+    handed_over = QtCore.Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.windows: list[int] = []
+
+    def hand_over(self, window: int) -> None:
+        self.windows.append(window)
+
+
+def _hint(dialog: ConfirmDialog) -> object:
+    return dialog.findChild(QtWidgets.QLabel, "keyboardHint")
+
+
+def test_sans_bouclier_la_fenetre_prend_le_focus(app: object) -> None:
+    dialog = ConfirmDialog(_payload(2, []))
+    flags = dialog.windowFlags()
+    assert not flags & QtCore.Qt.WindowType.WindowDoesNotAcceptFocus
+    assert not dialog.testAttribute(QtCore.Qt.WidgetAttribute.WA_ShowWithoutActivating)
+    assert _hint(dialog) is None
+
+
+def test_avec_bouclier_le_focus_reste_a_l_application(
+    app: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Prendre le focus annulait la saisie en cours dans une case (GTK).
+    activated: list[object] = []
+    monkeypatch.setattr(
+        ConfirmDialog, "activateWindow", lambda self: activated.append(self)
+    )
+    dialog = ConfirmDialog(_payload(2, []), shield=_Shield())
+    dialog.show()
+    try:
+        flags = dialog.windowFlags()
+        assert flags & QtCore.Qt.WindowType.WindowDoesNotAcceptFocus
+        assert flags & QtCore.Qt.WindowType.WindowStaysOnTopHint
+        assert dialog.testAttribute(QtCore.Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        assert not activated
+        assert _hint(dialog).text() == KEYBOARD_HINT
+    finally:
+        dialog.close()
+
+
+def test_entree_retenue_par_le_bouclier_refuse(app: object) -> None:
+    shield = _Shield()
+    dialog = ConfirmDialog(_payload(1, ["session"]), shield=shield)
+    dialog.show()
+    shield.refused.emit()
+    assert not dialog.isVisible()
+    assert dialog.response == ("deny", None)
+
+
+def test_avec_bouclier_la_souris_approuve(app: object) -> None:
+    dialog = ConfirmDialog(_payload(2, []), shield=_Shield())
+    dialog.show()
+    QtTest.QTest.mouseClick(
+        _buttons(dialog)["Une fois"], QtCore.Qt.MouseButton.LeftButton
+    )
+    assert dialog.response == ("approve_once", None)
+
+
+def test_tab_donne_le_clavier_a_la_fenetre_sans_repondre(
+    app: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    activated: list[object] = []
+    monkeypatch.setattr(
+        ConfirmDialog, "activateWindow", lambda self: activated.append(self)
+    )
+    shield = _Shield()
+    dialog = ConfirmDialog(_payload(2, []), shield=shield)
+    dialog.show()
+    try:
+        height = dialog.height()
+        # Qt dit la fenêtre active dès l'affichage, sans le focus de X : rien à en tirer.
+        change = QtCore.QEvent(QtCore.QEvent.Type.ActivationChange)
+        monkeypatch.setattr(ConfirmDialog, "isActiveWindow", lambda _self: True)
+        QtWidgets.QApplication.sendEvent(dialog, change)
+        assert not shield.windows and _hint(dialog).isVisible()
+        shield.focus_requested.emit()
+        assert dialog.isVisible() and activated == [dialog]
+        # Focus demandé, pas encore obtenu : le bouclier garde le clavier jusque-là.
+        assert shield.windows == [int(dialog.winId())] and _hint(dialog).isVisible()
+        shield.handed_over.emit()
+        no_focus = QtCore.Qt.WindowType.WindowDoesNotAcceptFocus
+        assert not dialog.windowHandle().flags() & no_focus
+        assert not _hint(dialog).isVisible() and dialog.height() == height
+        assert dialog.response == ("deny", None)
+    finally:
+        dialog.close()

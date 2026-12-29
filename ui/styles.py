@@ -523,7 +523,7 @@ QLabel#dialogTitle {{
     font-size: 16px;
     font-weight: 700;
 }}
-QLabel#dialogHint {{
+QLabel#dialogHint, QLabel#keyboardHint {{
     color: {p.text_2};
     font-size: {FS_SM}px;
 }}

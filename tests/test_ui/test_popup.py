@@ -506,6 +506,86 @@ def test_bouton_stop_demande_l_arret_au_daemon(popup: Popup) -> None:
         _stop_overlay(popup)
 
 
+def _ask(popup: Popup, request_id: str) -> None:
+    _client(popup).message_received.emit(
+        {
+            "type": "confirmation_needed",
+            "id": request_id,
+            "request_id": "c1",
+            "tool": "type_text",
+            "args": {"text": "Mail"},
+            "risk_level": 2,
+            "summary": "[niveau 2] Taper « Mail »",
+            "allowed_scopes": [],
+        }
+    )
+
+
+def _shield_class(journal: list[str], *, held: bool) -> type:
+    class Shield(QtCore.QObject):
+        refused = QtCore.Signal()
+        focus_requested = QtCore.Signal()
+        handed_over = QtCore.Signal()
+
+        def install(self) -> bool:
+            journal.append("pris")
+            return held
+
+        def release(self) -> None:
+            journal.append("rendu")
+
+    return Shield
+
+
+@pytest.mark.parametrize("held", [True, False])
+def test_confirmation_pendant_le_controle_laisse_le_focus(
+    popup: Popup, monkeypatch: pytest.MonkeyPatch, held: bool
+) -> None:
+    # Prendre le focus annulait la saisie en cours dans l'application pilotée. Si le
+    # clavier ne peut pas être retenu, la fenêtre prend le focus, comme ailleurs.
+    request_id = _start_control(popup)
+    journal: list[str] = []
+
+    class Confirmation(ConfirmDialog):
+        def exec(self) -> int:
+            no_focus = QtCore.Qt.WindowType.WindowDoesNotAcceptFocus
+            journal.append(
+                "sans focus" if self.windowFlags() & no_focus else "avec focus"
+            )
+            self._respond("approve_once", None)
+            return 1
+
+    send = _client(popup).send
+
+    def noted(message: dict) -> object:
+        journal.append(str(message["type"]))
+        return send(message)
+
+    monkeypatch.setattr("ui.popup.ConfirmDialog", Confirmation)
+    monkeypatch.setattr("ui.popup.KeyShield", _shield_class(journal, held=held))
+    monkeypatch.setattr(_client(popup), "send", noted)
+    try:
+        _ask(popup, request_id)
+    finally:
+        _stop_overlay(popup)
+    # Clavier rendu AVANT la réponse : l'action approuvée peut taper aussitôt.
+    focus = "sans focus" if held else "avec focus"
+    assert journal == ["pris", focus, "rendu", "confirmation_response"]
+
+
+def test_confirmation_hors_controle_ne_retient_pas_le_clavier(
+    popup: Popup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _client(popup).connect_daemon()
+    request_id = _send(popup, "supprime a.txt")
+    journal: list[str] = []
+    monkeypatch.setattr("ui.popup.KeyShield", _shield_class(journal, held=True))
+    monkeypatch.setattr(ConfirmDialog, "exec", lambda _self: 0)
+    _ask(popup, request_id)
+    assert not journal
+    assert _client(popup).sent[-1]["decision"] == "deny"
+
+
 def test_confirmation_pendant_le_controle_jamais_sous_la_barre(
     popup: Popup, monkeypatch: object
 ) -> None:
