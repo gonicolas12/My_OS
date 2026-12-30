@@ -586,8 +586,24 @@ Moyen ») ouvre un menu : le modèle Claude, puis l'effort de sa réflexion. C'e
   `claude-sonnet-5-5`) s'ajoute au menu, avec la mention « configuration ».
 
 Mesurés avec My_OS et une vraie clé : Sonnet 5.6 (`medium` et `high`) et Opus 5.6.
-Haiku 5.5, Fable 5.2 et les efforts `xhigh` et `max` suivent la documentation de l'API,
-sans essai réel à ce jour.
+Haiku 5.5, Fable 5.2 et les efforts `xhigh` et `max` ont été essayés le 30 décembre 2026
+(SDK 2.25), par la boucle du daemon et ses vrais outils, dans une seule conversation
+dont le modèle change à chaque demande, en français puis en anglais. Une demande par
+réglage, un outil de lecture puis la réponse écrite, soit deux appels à l'API :
+
+| Réglage | Langue, outil | Durée | Cache écrit / lu (tokens) | Sortie (tokens) | Coût |
+|---|---|---|---|---|---|
+| Haiku 5.5, `medium` | français, `list_processes` | 2,5 s | 5 444 / 5 217 | 366 | 0,09 c |
+| Fable 5.2, `high` | français, `list_dir` | 1,9 s | 5 832 / 5 753 | 115 | 6,4 c |
+| Sonnet 5.6, `xhigh` | anglais, `list_processes` | 4,2 s | 5 289 / 5 034 | 404 | 1,8 c |
+| Sonnet 5.6, `max` | anglais, `search_package` | 7,9 s | 1 531 / 9 768 | 928 | 1,4 c |
+
+Aucune erreur de l'API, bon outil à chaque fois, aucun bloc de réflexion écarté. Seul
+Sonnet 5.6 a renvoyé un bloc de réflexion avec le résultat d'un outil : Haiku n'a pas
+réfléchi, et Fable seulement avant sa réponse finale. Le coût de Fable vient surtout du
+cache, que le premier appel à un modèle écrit en entier ; `max` a relu celui de `xhigh`.
+Ces demandes simples montrent que les réglages marchent, pas ce qu'ils valent sur une
+tâche difficile, où la réflexion, la durée et le coût peuvent être bien plus élevés.
 
 ---
 

@@ -1078,8 +1078,11 @@ seulement à une session encore plus longue. Réglage non posé.
   contre 1 sur 2). Essayé en VM avec un faux serveur, qui note ce qu'il reçoit : choix à
   la souris et au clavier, en français et en anglais, le modèle et l'effort choisis
   partent avec la requête et sont retrouvés après un redémarrage du popup et du daemon ;
-  l'IA qui veut changer ce fichier demande une confirmation renforcée. Haiku 5.5,
-  Fable 5.2 et les efforts `xhigh` et `max` restent à essayer avec une vraie clé.
+  l'IA qui veut changer ce fichier demande une confirmation renforcée. Haiku 5.5
+  (`medium`), Fable 5.2 (`high`) et Sonnet 5.6 aux efforts `xhigh` et `max` essayés avec
+  une vraie clé le 30 décembre 2026, dans une seule conversation, une demande chacun :
+  bon outil 4 fois sur 4, aucune erreur ni bloc de réflexion écarté, 1,9 à 7,9 s et 0,09
+  à 6,4 centimes par demande, 9,7 centimes en tout.
 
 ---
 
